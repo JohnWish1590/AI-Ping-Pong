@@ -1,8 +1,22 @@
 {
   "name": "ai-ping-pong",
-  "version": "0.1.0",
-  "description": "Relay conversations between ChatGPT and Gemini.",
+  "version": "0.2.0",
+  "description": "Relay conversations between AI websites.",
   "main": "main.js",
-  "scripts": { "start": "electron ." },
-  "devDependencies": { "electron": "^33.0.0" }
+  "scripts": {
+    "start": "electron .",
+    "build:portable": "electron-builder --win portable --x64"
+  },
+  "build": {
+    "appId": "com.aipingpong.desktop",
+    "productName": "AI Ping Pong",
+    "directories": { "output": "dist" },
+    "files": ["index.html", "main.js", "icon.ico", "LICENSE"],
+    "win": { "icon": "icon.ico", "target": "portable" },
+    "portable": { "artifactName": "AI-Ping-Pong-${version}-Windows-x64.exe" }
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^26.18.0"
+  }
 }

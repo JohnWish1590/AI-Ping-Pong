@@ -21,8 +21,8 @@ button.primary{background:var(--accent);color:#07110e;border-color:var(--accent)
 .tab .x:hover{color:#e0705e}
 .hint{color:var(--sub);font-size:12px;width:100%}
 .panes{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line)}
-.paneWrap{background:var(--bg);display:flex;flex-direction:column;min-width:0}
-.paneLabel{padding:3px 10px;font-size:12px;color:var(--sub);background:var(--panel)}
+.paneWrap{background:#fff;display:flex;flex-direction:column;min-width:0}
+.paneLabel{height:34px;padding:3px 10px;font-size:12px;color:var(--sub);background:var(--panel);display:flex;align-items:center;gap:6px}
 webview{flex:1;width:100%}
 #toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--accent);color:#07110e;padding:8px 18px;border-radius:8px;font-weight:600;display:none;z-index:9}
 </style>
@@ -38,47 +38,90 @@ webview{flex:1;width:100%}
   <span class="hint">Share 只分享最后一条回答；Full 分享完整对话。请检查输入框，再自行发送。</span>
 </header>
 <div class="panes">
-  <div class="paneWrap"><div class="paneLabel" id="labL">—</div><div id="slotL" style="flex:1;display:flex"></div></div>
-  <div class="paneWrap"><div class="paneLabel" id="labR">—</div><div id="slotR" style="flex:1;display:flex"></div></div>
+  <div class="paneWrap"><div class="paneLabel"><select id="selectL" aria-label="左侧模型" onchange="switchPlatform('left',this.value)"></select></div><div id="slotL" style="flex:1;display:flex"></div></div>
+  <div class="paneWrap"><div class="paneLabel"><select id="selectR" aria-label="右侧模型" onchange="switchPlatform('right',this.value)"></select></div><div id="slotR" style="flex:1;display:flex"></div></div>
 </div>
 <div id="toast"></div>
 
 <script>
 "use strict";
-const PLATFORMS={ "ChatGPT":"https://chatgpt.com", "Gemini":"https://gemini.google.com" };
-const LS="aibridge.panes";
-let panes=[
-  {id:"chatgpt",platform:"ChatGPT",label:"ChatGPT"},
-  {id:"gemini",platform:"Gemini",label:"Gemini"}
-];
-let left=panes[0]?.id, right=panes[1]?.id;
-const views={}; // id -> webview element (kept alive, just re-slotted)
-
-function save(){ localStorage.setItem(LS,JSON.stringify(panes)); }
+const PLATFORMS={chatgpt:{label:"ChatGPT",url:"https://chatgpt.com"},gemini:{label:"Gemini",url:"https://gemini.google.com"},doubao:{label:"豆包",url:"https://www.doubao.com/chat/"},deepseek:{label:"DeepSeek",url:"https://chat.deepseek.com/"}};
+const selected={left:"chatgpt",right:"gemini"};
+const views={left:{},right:{}};
+function sidebarScript(platform,open){ return `(() => {
+  const platform=${JSON.stringify(platform)}, wanted=${JSON.stringify(open)};
+  const visible=e=>!!e && !!(e.offsetWidth || e.offsetHeight || e.getClientRects().length);
+  const pick=s=>Array.from(document.querySelectorAll(s)).find(visible);
+  let button, current;
+  if(platform==="chatgpt"){
+    button=pick('button[data-sidebar-destination="builtin:home"]');
+    if(button){
+      current=button.getAttribute("aria-expanded")==="true";
+    } else {
+      button=pick('button[aria-label="显示/隐藏侧边栏"],button[aria-label="Toggle sidebar"],button[aria-label="Open sidebar"],button[aria-label="Close sidebar"]');
+      if(!button) return false;
+      const label=button.getAttribute("aria-label"), expanded=button.getAttribute("aria-expanded");
+      current=expanded!==null ? expanded==="true" : /^(Close|关闭)/i.test(label);
+    }
+  } else if(platform==="gemini"){
+    button=pick('button[aria-label="打开边栏"],button[aria-label="关闭边栏"],button[aria-label="Open sidebar"],button[aria-label="Close sidebar"]');
+    if(!button) return false;
+    current=/^(关闭|Close)/i.test(button.getAttribute("aria-label"));
+  } else if(platform==="doubao"){
+    button=pick('button[aria-label="显示侧栏"],button[aria-label="收起侧栏"],button[data-testid="siderbar_close_btn"],button[data-testid="siderbar_open_btn"]');
+    if(!button) return false;
+    current=button.getAttribute("aria-label")==="收起侧栏" || button.getAttribute("data-testid")==="siderbar_close_btn";
+  } else if(platform==="deepseek"){
+    button=Array.from(document.querySelectorAll('[role="button"]._4f3769f')).find(e=>visible(e)&&e.getBoundingClientRect().top<100);
+    if(!button) return false;
+    current=Array.from(document.querySelectorAll('a[href*="/a/chat/s/"]')).some(visible) || Array.from(document.querySelectorAll('div')).some(e=>e.children.length===0 && e.textContent.trim()==="开启新对话" && visible(e));
+  } else return false;
+  if(current!==wanted) {
+    if(platform==="chatgpt") {
+      button.dispatchEvent(new PointerEvent("pointerdown", {bubbles:true,button:0,pointerType:"mouse",isPrimary:true}));
+      button.dispatchEvent(new PointerEvent("pointerup", {bubbles:true,button:0,pointerType:"mouse",isPrimary:true}));
+    }
+    button.click(); return false;
+  }
+  return true;
+})()`; }
+async function applySidebar(side,retry=0){
+  const id=selected[side], view=views[side][id]; if(!view) return;
+  try { if(await view.executeJavaScript(sidebarScript(id,true))) return; } catch(e){}
+  if(retry<15) setTimeout(()=>{if(selected[side]===id) applySidebar(side,retry+1);},500);
+  else toast(PLATFORMS[id].label+"侧边栏未找到，请使用网页自带开关");
+}
 function toast(m){ const t=document.getElementById("toast"); t.textContent=m; t.style.display="block"; setTimeout(()=>t.style.display="none",2500); }
 
-function getView(p){
-  if(views[p.id]) return views[p.id];
+function getView(side,id){
+  if(views[side][id]) return views[side][id];
   const w=document.createElement("webview");
-  w.src=PLATFORMS[p.platform];
-  // Each fixed pane has its own persistent login session.
-  w.setAttribute("partition","persist:"+p.id);
+  if(id==="gemini") w.setAttribute("useragent", navigator.userAgent.replace(/\sAI乒乓球\/[^\s]+/, "").replace(/\sElectron\/[^\s]+/, ""));
+  w.setAttribute("partition","persist:"+id);
   w.setAttribute("allowpopups","");
-  views[p.id]=w;
+  w.src=PLATFORMS[id].url;
+  views[side][id]=w;
+  w.addEventListener("dom-ready",()=>{w.dataset.ready="true"; if(selected[side]===id) applySidebar(side);});
   return w;
 }
 
 function render(){
-  slot("slotL","labL",left,"LEFT");
-  slot("slotR","labR",right,"RIGHT");
+  for(const [side,selectId] of [["left","selectL"],["right","selectR"]]){
+    const select=document.getElementById(selectId);
+    for(const [id,p] of Object.entries(PLATFORMS)){
+      const option=document.createElement("option"); option.value=id; option.textContent=p.label; select.appendChild(option);
+    }
+    select.value=selected[side]; switchPlatform(side,selected[side]);
+  }
 }
-function slot(slotId,labId,paneId,side){
-  const s=document.getElementById(slotId);
-  // move, never destroy — destroying a webview reloads it
-  Array.from(s.children).forEach(c=>{ if(c!==views[paneId]) s.removeChild(c); });
-  const p=panes.find(q=>q.id===paneId);
-  document.getElementById(labId).textContent=p?(side+" · "+p.label):"— add a pane —";
-  if(p){ const v=getView(p); if(v.parentElement!==s) s.appendChild(v); }
+function switchPlatform(side,id){
+  if(!PLATFORMS[id]) return;
+  selected[side]=id;
+  const s=document.getElementById(side==="left"?"slotL":"slotR"), v=getView(side,id);
+  for(const child of s.children) child.style.display=child===v?"flex":"none";
+  if(v.parentElement!==s) s.appendChild(v);
+  v.style.display="flex";
+  if(v.dataset.ready==="true") applySidebar(side);
 }
 
 
@@ -86,13 +129,14 @@ function slot(slotId,labId,paneId,side){
 function extractScript(platform,full){ return `(function(){
   var platform=${JSON.stringify(platform)}, full=${JSON.stringify(Boolean(full))};
   if(!full){
-    var selector=platform==="chatgpt"?'[data-message-author-role="assistant"], [data-turn="assistant"], article[data-testid*="assistant"], .thread-scroll-container [class*="MarkdownRoot-"]':'model-response, message-content';
+    var selector=platform==="chatgpt"?'[data-message-author-role="assistant"], [data-turn="assistant"], article[data-testid*="assistant"], .thread-scroll-container [class*="MarkdownRoot-"]':platform==="gemini"?'model-response, message-content':platform==="doubao"?'[data-testid="receive_message"]':'.ds-markdown, [data-message-author-role="assistant"]';
     var nodes=Array.from(document.querySelectorAll(selector));
     nodes=nodes.filter(function(e){
       return !nodes.some(function(parent){return parent!==e && parent.contains(e);});
     });
     var last=nodes[nodes.length-1];
-    var answer=last ? (last.innerText||"").trim() : "";
+    var content=platform==="doubao" && last && last.querySelector ? last.querySelector('[data-testid="message_text_content"]') : null;
+    var answer=last ? ((content||last).innerText||"").trim() : "";
     return answer.length>120000 ? "[...earlier answer trimmed...]\\n"+answer.slice(-120000) : answer;
   }
   /* per-site user/assistant selector pairs — capture BOTH sides, labeled, in order */
@@ -100,8 +144,11 @@ function extractScript(platform,full){ return `(function(){
     ? [{u:'[data-message-author-role="user"]',a:'[data-message-author-role="assistant"]'},
        {u:'[data-testid^="conversation-turn-"][data-turn="user"], article[data-turn="user"]',a:'[data-testid^="conversation-turn-"][data-turn="assistant"], article[data-turn="assistant"]'},
        {u:'.thread-scroll-container [data-user-message-bubble]',a:'.thread-scroll-container [class*="MarkdownRoot-"]'}]
-    : [{u:'user-query',a:'model-response'},
-       {u:'user-query',a:'message-content'}];
+    : platform==="gemini" ? [{u:'user-query',a:'model-response'},
+       {u:'user-query',a:'message-content'}]
+    : platform==="doubao" ? [{u:'[data-testid="send_message"]',a:'[data-testid="receive_message"]'}]
+    : [{u:'div._9663006',a:'div._4f9bf79'},
+       {u:'div._9663006, [data-message-author-role="user"], [data-testid="user-message"], .user-message',a:'[data-message-author-role="assistant"], .ds-markdown'}];
   var t="";
   for(var i=0;i<sites.length;i++){
     var s=sites[i], els=document.querySelectorAll(s.u+", "+s.a);
@@ -112,9 +159,11 @@ function extractScript(platform,full){ return `(function(){
         for(var j=0;j<seen.length;j++){ if(seen[j].contains(e)) return; }
         seen.push(e);
         var role=e.matches(s.u) ? "USER" : "ASSISTANT";
-        var txt=e.innerText.trim();
+        var content=platform==="doubao" && e.querySelector ? e.querySelector('[data-testid="message_text_content"]') : null;
+        var txt=((content||e).innerText||"").trim();
         if(txt) out.push(role+":\\n"+txt);
       });
+      if((platform==="doubao" || platform==="deepseek") && (!out.some(function(x){return x.startsWith("USER:");}) || !out.some(function(x){return x.startsWith("ASSISTANT:");}))) {t="";continue;}
       t=out.join("\\n\\n");
       if(t.length>=20) break;
     }
@@ -129,8 +178,11 @@ function insertScript(text,full,platform){
   );
   // ponytail: selector list per site, generic fallback last — brittle by nature, update when a site redesigns
   return `(function(){
-    var sels=${JSON.stringify(platform)}==="gemini"
+    var platform=${JSON.stringify(platform)};
+    var sels=platform==="gemini"
       ? ['rich-textarea [contenteditable="true"][role="textbox"]','rich-textarea [contenteditable="true"]','[contenteditable="true"][aria-label="为 Gemini 输入提示"]']
+      : platform==="doubao" ? ['div.tiptap.ProseMirror[contenteditable="true"]','textarea[data-testid="chat_input_input"]','[data-testid="chat_input"] textarea','textarea#flow-end-textarea']
+      : platform==="deepseek" ? ['textarea#chat-input','#chat-input','textarea[placeholder*="DeepSeek"]']
       : ['#prompt-textarea','div[contenteditable="true"].ProseMirror','textarea'];
     var el=null;
     for(var i=0;i<sels.length;i++){ var c=document.querySelectorAll(sels[i]); if(c.length){ el=c[c.length-1]; break; } }
@@ -142,8 +194,9 @@ function insertScript(text,full,platform){
 }
 
 async function share(reverse,full=false){
-  const srcId=reverse?right:left, dstId=reverse?left:right;
-  const src=views[srcId], dst=views[dstId];
+  const srcSide=reverse?"right":"left", dstSide=reverse?"left":"right";
+  const srcId=selected[srcSide], dstId=selected[dstSide];
+  const src=views[srcSide][srcId], dst=views[dstSide][dstId];
   if(!src||!dst) return toast("Need two panes open");
   try{
     const text=await src.executeJavaScript(extractScript(srcId,full));
