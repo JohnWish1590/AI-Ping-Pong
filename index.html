@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AI 乒乓球</title>
+<style>
+:root{--bg:#0e1420;--panel:#161e2e;--line:#26304a;--ink:#e8edf6;--sub:#8d99b0;--accent:#3EE0C8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:13.5px -apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column;height:100vh}
+header{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+header b{color:var(--accent)}
+select,button,input{font:inherit;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:5px 10px}
+button{cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);color:#07110e;border-color:var(--accent);font-weight:600}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tab{padding:5px 12px;border:1px solid var(--line);border-radius:6px;cursor:pointer;color:var(--sub)}
+.tab.left{border-left:3px solid var(--accent);color:var(--ink)}
+.tab.right{border-right:3px solid #F2B441;color:var(--ink)}
+.tab .x{margin-left:8px;color:var(--sub)}
+.tab .x:hover{color:#e0705e}
+.hint{color:var(--sub);font-size:12px;width:100%}
+.panes{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line)}
+.paneWrap{background:var(--bg);display:flex;flex-direction:column;min-width:0}
+.paneLabel{padding:3px 10px;font-size:12px;color:var(--sub);background:var(--panel)}
+webview{flex:1;width:100%}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--accent);color:#07110e;padding:8px 18px;border-radius:8px;font-weight:600;display:none;z-index:9}
+</style>
+</head>
+<body>
+<header>
+  <b>AI 乒乓球</b>
+  <span style="flex:1"></span>
+  <button class="primary" onclick="share()">Share left ➜ right</button>
+  <button onclick="share(true)">Share right ➜ left</button>
+  <button onclick="share(false,true)">Full L→R</button>
+  <button onclick="share(true,true)">Full R→L</button>
+  <span class="hint">Share 只分享最后一条回答；Full 分享完整对话。请检查输入框，再自行发送。</span>
+</header>
+<div class="panes">
+  <div class="paneWrap"><div class="paneLabel" id="labL">—</div><div id="slotL" style="flex:1;display:flex"></div></div>
+  <div class="paneWrap"><div class="paneLabel" id="labR">—</div><div id="slotR" style="flex:1;display:flex"></div></div>
+</div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const PLATFORMS={ "ChatGPT":"https://chatgpt.com", "Gemini":"https://gemini.google.com" };
+const LS="aibridge.panes";
+let panes=[
+  {id:"chatgpt",platform:"ChatGPT",label:"ChatGPT"},
+  {id:"gemini",platform:"Gemini",label:"Gemini"}
+];
+let left=panes[0]?.id, right=panes[1]?.id;
+const views={}; // id -> webview element (kept alive, just re-slotted)
+
+function save(){ localStorage.setItem(LS,JSON.stringify(panes)); }
+function toast(m){ const t=document.getElementById("toast"); t.textContent=m; t.style.display="block"; setTimeout(()=>t.style.display="none",2500); }
+
+function getView(p){
+  if(views[p.id]) return views[p.id];
+  const w=document.createElement("webview");
+  w.src=PLATFORMS[p.platform];
+  // Each fixed pane has its own persistent login session.
+  w.setAttribute("partition","persist:"+p.id);
+  w.setAttribute("allowpopups","");
+  views[p.id]=w;
+  return w;
+}
+
+function render(){
+  slot("slotL","labL",left,"LEFT");
+  slot("slotR","labR",right,"RIGHT");
+}
+function slot(slotId,labId,paneId,side){
+  const s=document.getElementById(slotId);
+  // move, never destroy — destroying a webview reloads it
+  Array.from(s.children).forEach(c=>{ if(c!==views[paneId]) s.removeChild(c); });
+  const p=panes.find(q=>q.id===paneId);
+  document.getElementById(labId).textContent=p?(side+" · "+p.label):"— add a pane —";
+  if(p){ const v=getView(p); if(v.parentElement!==s) s.appendChild(v); }
+}
+
+
+/* ---- sharing ---- */
+function extractScript(platform,full){ return `(function(){
+  var platform=${JSON.stringify(platform)}, full=${JSON.stringify(Boolean(full))};
+  if(!full){
+    var selector=platform==="chatgpt"?'[data-message-author-role="assistant"], [data-turn="assistant"], article[data-testid*="assistant"], .thread-scroll-container [class*="MarkdownRoot-"]':'model-response, message-content';
+    var nodes=Array.from(document.querySelectorAll(selector));
+    nodes=nodes.filter(function(e){
+      return !nodes.some(function(parent){return parent!==e && parent.contains(e);});
+    });
+    var last=nodes[nodes.length-1];
+    var answer=last ? (last.innerText||"").trim() : "";
+    return answer.length>120000 ? "[...earlier answer trimmed...]\\n"+answer.slice(-120000) : answer;
+  }
+  /* per-site user/assistant selector pairs — capture BOTH sides, labeled, in order */
+  var sites=${JSON.stringify(platform)}==="chatgpt"
+    ? [{u:'[data-message-author-role="user"]',a:'[data-message-author-role="assistant"]'},
+       {u:'[data-testid^="conversation-turn-"][data-turn="user"], article[data-turn="user"]',a:'[data-testid^="conversation-turn-"][data-turn="assistant"], article[data-turn="assistant"]'},
+       {u:'.thread-scroll-container [data-user-message-bubble]',a:'.thread-scroll-container [class*="MarkdownRoot-"]'}]
+    : [{u:'user-query',a:'model-response'},
+       {u:'user-query',a:'message-content'}];
+  var t="";
+  for(var i=0;i<sites.length;i++){
+    var s=sites[i], els=document.querySelectorAll(s.u+", "+s.a);
+    if(els.length){
+      var seen=[], out=[];
+      els.forEach(function(e){
+        /* skip elements nested inside an already-captured element (selector overlap) */
+        for(var j=0;j<seen.length;j++){ if(seen[j].contains(e)) return; }
+        seen.push(e);
+        var role=e.matches(s.u) ? "USER" : "ASSISTANT";
+        var txt=e.innerText.trim();
+        if(txt) out.push(role+":\\n"+txt);
+      });
+      t=out.join("\\n\\n");
+      if(t.length>=20) break;
+    }
+  }
+  /* keep up to ~120k chars (roughly 30k tokens); trim from the START so the newest context survives */
+  return t.length>120000 ? "[...earlier conversation trimmed...]\\n"+t.slice(-120000) : t;
+})()`; }
+
+function insertScript(text,full,platform){
+  const payload=JSON.stringify(
+    (full ? "You are taking over an in-progress conversation from another AI assistant whose usage limit was reached. Below is the transcript (most recent part). Continue the work from where it left off — do not restart or re-explain.\n\n---TRANSCRIPT---\n" : "请只针对以下这条最近的回答继续讨论，不要引入更早上下文：\n\n")+text
+  );
+  // ponytail: selector list per site, generic fallback last — brittle by nature, update when a site redesigns
+  return `(function(){
+    var sels=${JSON.stringify(platform)}==="gemini"
+      ? ['rich-textarea [contenteditable="true"][role="textbox"]','rich-textarea [contenteditable="true"]','[contenteditable="true"][aria-label="为 Gemini 输入提示"]']
+      : ['#prompt-textarea','div[contenteditable="true"].ProseMirror','textarea'];
+    var el=null;
+    for(var i=0;i<sels.length;i++){ var c=document.querySelectorAll(sels[i]); if(c.length){ el=c[c.length-1]; break; } }
+    if(!el) return "NOINPUT";
+    if((el.value||el.innerText||"").trim()) return "DRAFT";
+    el.focus();
+    return document.execCommand("insertText",false,${payload}) ? "OK" : "FAILED";
+  })()`;
+}
+
+async function share(reverse,full=false){
+  const srcId=reverse?right:left, dstId=reverse?left:right;
+  const src=views[srcId], dst=views[dstId];
+  if(!src||!dst) return toast("Need two panes open");
+  try{
+    const text=await src.executeJavaScript(extractScript(srcId,full));
+    if(!text||!text.trim()) return toast(full ? "没有可分享的对话" : "没有找到可分享的最后一条 AI 回答");
+    const res=await dst.executeJavaScript(insertScript(text,full,dstId));
+    toast(res==="OK" ? "已填入目标输入框，请检查后自行发送" : res==="DRAFT" ? "目标输入框已有草稿，已停止，避免覆盖" : res==="NOINPUT" ? "未找到目标输入框" : "填入失败，请重试");
+  }catch(e){ toast("Share failed: "+e.message); }
+}
+
+render();
+</script>
+</body>
+</html>

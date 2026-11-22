@@ -1,0 +1,4 @@
+node_modules/
+user-data/
+*.log
+share-test-log.txt

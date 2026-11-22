@@ -1,0 +1,8 @@
+{
+  "name": "ai-ping-pong",
+  "version": "0.1.0",
+  "description": "Relay conversations between ChatGPT and Gemini.",
+  "main": "main.js",
+  "scripts": { "start": "electron ." },
+  "devDependencies": { "electron": "^33.0.0" }
+}
