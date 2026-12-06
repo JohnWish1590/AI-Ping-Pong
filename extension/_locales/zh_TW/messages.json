@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "AI 乒乓球"
+  },
+  "extDescription": {
+    "message": "單分頁雙欄並排使用 ChatGPT、Gemini、豆包、DeepSeek，一鍵互相分享最後一條回答或完整對話，並匯出圓桌討論紀錄。"
+  },
+  "actionTitle": {
+    "message": "開啟 AI 乒乓球雙欄工作台"
+  },
+  "commandDescription": {
+    "message": "開啟或切換到 AI 乒乓球雙欄分頁"
+  }
+}

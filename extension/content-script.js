@@ -385,7 +385,14 @@
     return extractChatGptBlockText(container);
   }
 
-  function extractChatGptThreadByUserAnchors() {
+  function getPromptLocale(lang) {
+    return lang === "zh" ? "zh" : "en";
+  }
+
+  function extractChatGptThreadByUserAnchors(lang = "en") {
+    const isZh = getPromptLocale(lang) === "zh";
+    const userRolePrefix = isZh ? "用户：" : "User:";
+    const aiRolePrefix = isZh ? "AI：" : "Assistant:";
     const userBubbles = keepOutermost(queryAllDeep(CHATGPT_USER_SEL)).filter(
       (el) => isVisible(el) && !el.closest("form, nav")
     );
@@ -435,13 +442,13 @@
             const uEl = ch.matches && ch.matches(CHATGPT_USER_SEL) ? ch : ch.querySelector(CHATGPT_USER_SEL);
             const uTxt = cleanChatGptText((uEl || ch).innerText || (uEl || ch).textContent || "");
             if (uTxt) {
-              transcript.push("用户：\n" + uTxt);
+              transcript.push(userRolePrefix + "\n" + uTxt);
               items.push({ role: "user", text: uTxt, el: ch });
             }
           } else {
             const aTxt = extractChatGptBlockText(ch);
             if (aTxt) {
-              transcript.push("AI：\n" + aTxt);
+              transcript.push(aiRolePrefix + "\n" + aTxt);
               items.push({ role: "assistant", text: aTxt, el: ch });
             }
           }
@@ -536,7 +543,9 @@
     }
   }
 
-  function extractLastAnswer(platform) {
+  function extractLastAnswer(platform, lang = "en") {
+    const trimPrefix =
+      getPromptLocale(lang) === "zh" ? "[……更早回答已裁剪……]\n" : "[...earlier answer trimmed...]\n";
     const tiers =
       platform === "chatgpt"
         ? [
@@ -594,24 +603,30 @@
       let answer = pool[pool.length - 1].text;
       if (platform === "chatgpt") answer = cleanChatGptText(answer);
       if (answer) {
-        return answer.length > 120000 ? "[...earlier answer trimmed...]\n" + answer.slice(-120000) : answer;
+        return answer.length > 120000 ? trimPrefix + answer.slice(-120000) : answer;
       }
     }
 
     if (platform === "chatgpt") {
       const fallback = extractChatGptAssistantFallback();
       if (fallback) {
-        return fallback.length > 120000 ? "[...earlier answer trimmed...]\n" + fallback.slice(-120000) : fallback;
+        return fallback.length > 120000 ? trimPrefix + fallback.slice(-120000) : fallback;
       }
     }
 
     return "";
   }
 
-  function extractConversation(platform, full) {
+  function extractConversation(platform, full, lang = "en") {
+    const locale = getPromptLocale(lang);
+    const isZh = locale === "zh";
     if (!full) {
-      return extractLastAnswer(platform);
+      return extractLastAnswer(platform, locale);
     }
+
+    const userRolePrefix = isZh ? "用户：" : "User:";
+    const aiRolePrefix = isZh ? "AI：" : "Assistant:";
+    const trimPrefix = isZh ? "[……更早对话已裁剪……]\n" : "[...earlier conversation trimmed...]\n";
 
     const sites =
       platform === "chatgpt"
@@ -658,13 +673,13 @@
             if (seen[j].contains(el)) return;
           }
           seen.push(el);
-          const role = el.matches(s.u) ? "用户：" : "AI：";
+          const role = el.matches(s.u) ? userRolePrefix : aiRolePrefix;
           const chunk = readNodeText(el, platform);
           if (chunk) out.push(role + "\n" + chunk);
         });
         if (
           (platform === "doubao" || platform === "deepseek" || platform === "chatgpt") &&
-          (!out.some((x) => x.startsWith("用户：")) || !out.some((x) => x.startsWith("AI：")))
+          (!out.some((x) => x.startsWith(userRolePrefix)) || !out.some((x) => x.startsWith(aiRolePrefix)))
         ) {
           text = "";
           continue;
@@ -674,7 +689,7 @@
       }
     }
     if (!text && platform === "chatgpt") {
-      const thread = extractChatGptThreadByUserAnchors();
+      const thread = extractChatGptThreadByUserAnchors(locale);
       if (thread && thread.fullText) {
         text = thread.fullText;
       }
@@ -692,18 +707,18 @@
         const chunk = isUser
           ? cleanChatGptText(el.innerText || el.textContent || "")
           : extractChatGptTurnText(el);
-        if (chunk) out.push((isUser ? "用户：" : "AI：") + "\n" + chunk);
+        if (chunk) out.push((isUser ? userRolePrefix : aiRolePrefix) + "\n" + chunk);
       }
       text = out.join("\n\n");
     }
-    return text.length > 120000 ? "[...earlier conversation trimmed...]\n" + text.slice(-120000) : text;
+    return text.length > 120000 ? trimPrefix + text.slice(-120000) : text;
   }
 
   function cleanPageTitle(platform) {
     const raw = (document.title || "").trim();
     const cleaned = raw
-      .replace(/\s*[-|–—]\s*(ChatGPT|OpenAI|Google Gemini|Gemini|豆包|DeepSeek).*$/i, "")
-      .replace(/^(ChatGPT|Gemini|豆包|DeepSeek)\s*$/i, "")
+      .replace(/\s*[-|–—]\s*(ChatGPT|OpenAI|Google Gemini|Gemini|豆包|Doubao|DeepSeek).*$/i, "")
+      .replace(/^(ChatGPT|Gemini|豆包|Doubao|DeepSeek)\s*$/i, "")
       .trim();
     return cleaned;
   }
@@ -1215,10 +1230,15 @@
     return (el.innerText || el.textContent || "").trim();
   }
 
-  function insertTextIntoInput(platform, text, full) {
+  function insertTextIntoInput(platform, text, full, lang = "en") {
+    const isZh = getPromptLocale(lang) === "zh";
     const prefix = full
-      ? "以下是另一位 AI 助手与用户的对话记录（保留较新部分），请在此基础上继续讨论或补充你的观点，无需从头解释：\n\n---对话记录---\n"
-      : "请只针对以下这条最近的回答继续讨论，不要引入更早上下文：\n\n";
+      ? isZh
+        ? "以下是另一位 AI 助手与用户的对话记录（保留较新部分），请在此基础上继续讨论或补充你的观点，无需从头解释：\n\n---对话记录---\n"
+        : "Below is a conversation transcript between a user and another AI assistant (most recent part). Please continue the discussion or add your perspective from here without starting over:\n\n---TRANSCRIPT---\n"
+      : isZh
+        ? "请只针对以下这条最近的回答继续讨论，不要引入更早上下文：\n\n"
+        : "Please continue the discussion based only on the latest reply below, without pulling in earlier context:\n\n";
     const payload = prefix + text;
 
     const el = findInputElement(platform);
@@ -1287,7 +1307,7 @@
       if (msg.action === "PING") {
         reply({ ok: true, platform, url: window.location.href });
       } else if (msg.action === "EXTRACT") {
-        const text = extractConversation(platform, Boolean(msg.full));
+        const text = extractConversation(platform, Boolean(msg.full), msg.lang);
         const debug = !text && platform === "chatgpt" ? collectChatGptDebug() : "";
         reply({ ok: true, text, debug });
       } else if (msg.action === "EXTRACT_STRUCTURED") {
@@ -1295,7 +1315,7 @@
           .then((res) => reply(res))
           .catch((err) => reply({ ok: false, error: err && err.message ? err.message : String(err) }));
       } else if (msg.action === "INSERT") {
-        const status = insertTextIntoInput(platform, String(msg.text || ""), Boolean(msg.full));
+        const status = insertTextIntoInput(platform, String(msg.text || ""), Boolean(msg.full), msg.lang);
         reply({ ok: true, status });
       } else if (msg.action === "TOGGLE_SIDEBAR") {
         const toggled = toggleSidebar(platform);

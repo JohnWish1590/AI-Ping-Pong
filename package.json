@@ -1,6 +1,6 @@
 {
   "name": "ai-ping-pong",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "description": "Relay conversations between AI websites.",
   "main": "main.js",
   "scripts": {

@@ -1,46 +1,52 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>导出讨论实录 · AI 乒乓球</title>
+  <title>Export Transcript · AI Ping Pong</title>
   <link rel="icon" type="image/png" href="icons/icon-32.png">
   <link rel="stylesheet" href="export.css">
 </head>
 <body data-card-theme="light">
   <header class="toolbar no-print">
     <div class="tb-left">
-      <img src="icons/icon.svg" alt="AI 乒乓球" class="tb-icon">
-      <span class="tb-title">圆桌导出预览</span>
-      <input id="docTitleInput" class="title-input" type="text" placeholder="输入讨论标题…" aria-label="讨论标题">
+      <img src="icons/icon.svg" alt="AI Ping Pong" data-i18n-alt="appName" class="tb-icon">
+      <span class="tb-title" data-i18n="exportToolbarTitle">Export Preview</span>
+      <input id="docTitleInput" class="title-input" type="text" data-i18n-placeholder="exportTitlePlaceholder" data-i18n-aria="exportTitleAria" placeholder="Enter discussion title…" aria-label="Discussion title">
     </div>
 
     <div class="tb-right">
-      <label class="toggle-opt" title="自动压缩正文多余空行，排版更紧凑">
+      <label class="toggle-opt" data-i18n-title="toggleCompactTitle" title="Remove excessive blank lines for tighter layout">
         <input type="checkbox" id="toggleCompact" checked>
-        <span>去空行</span>
+        <span data-i18n="toggleCompact">Compact</span>
       </label>
 
-      <label class="toggle-opt" title="显示每条回应顶部的来源引用条">
+      <label class="toggle-opt" data-i18n-title="toggleRepliesTitle" title="Show reply source badges at the top of responses">
         <input type="checkbox" id="toggleReplies" checked>
-        <span>引用条</span>
+        <span data-i18n="toggleReplies">Quotes</span>
       </label>
 
-      <div class="theme-seg" role="group" aria-label="导出配色">
-        <button type="button" class="seg-btn active" data-card-theme="light">浅色</button>
-        <button type="button" class="seg-btn" data-card-theme="dark">深色</button>
+      <div class="theme-seg" role="group" data-i18n-aria="themeGroupAria" aria-label="Card theme">
+        <button type="button" class="seg-btn active" data-card-theme="light" data-i18n="themeLight">Light</button>
+        <button type="button" class="seg-btn" data-card-theme="dark" data-i18n="themeDark">Dark</button>
+      </div>
+
+      <div class="theme-seg" role="group" data-i18n-aria="langGroupAria" aria-label="Language">
+        <button type="button" class="seg-btn lang-btn" data-lang-pref="auto" data-i18n="langAuto">Auto</button>
+        <button type="button" class="seg-btn lang-btn" data-lang-pref="zh" data-i18n="langZh">中文</button>
+        <button type="button" class="seg-btn lang-btn" data-lang-pref="en" data-i18n="langEn">EN</button>
       </div>
 
       <span class="tb-sep"></span>
 
-      <button id="btnCopyPng" class="tb-btn" type="button" title="生成高清长图并复制到剪贴板，可直接 Ctrl+V 发微信电脑版或微博">
-        复制长图
+      <button id="btnCopyPng" class="tb-btn" type="button" data-i18n="btnCopyPng" data-i18n-title="btnCopyPngTitle" title="Render a high-res long PNG and copy it to your clipboard">
+        Copy PNG
       </button>
-      <button id="btnDownloadPng" class="tb-btn" type="button" title="下载高清长图 PNG 文件">
-        下载 PNG
+      <button id="btnDownloadPng" class="tb-btn" type="button" data-i18n="btnDownloadPng" data-i18n-title="btnDownloadPngTitle" title="Download high-res long PNG image">
+        Save PNG
       </button>
-      <button id="btnPrintPdf" class="tb-btn" type="button" title="调用浏览器打印并另存为矢量 PDF">
-        导出 PDF
+      <button id="btnPrintPdf" class="tb-btn" type="button" data-i18n="btnPrintPdf" data-i18n-title="btnPrintPdfTitle" title="Open browser print dialog to Save as PDF">
+        Export PDF
       </button>
     </div>
   </header>
@@ -50,7 +56,7 @@
 
     <article class="sheet" id="sheet">
       <div class="sheet-head">
-        <h1 class="sheet-title" id="sheetTitle">多 AI 圆桌讨论实录</h1>
+        <h1 class="sheet-title" id="sheetTitle" data-i18n="defaultSheetTitle">Multi-AI Roundtable Transcript</h1>
         <div class="sheet-meta">
           <div class="model-pills" id="modelPills"></div>
           <span class="meta-text" id="metaText"></span>
@@ -61,12 +67,13 @@
 
       <footer class="sheet-foot">
         <img src="icons/icon.svg" alt="" class="foot-icon">
-        <span>由 AI 乒乓球 · 多 AI 圆桌讨论工具整理</span>
+        <span data-i18n="sheetFooter">Compiled by AI Ping Pong · Multi-AI Roundtable</span>
       </footer>
     </article>
   </main>
 
   <div id="toast" class="no-print" role="status" aria-live="polite"></div>
+  <script src="i18n.js"></script>
   <script src="export.js"></script>
 </body>
 </html>

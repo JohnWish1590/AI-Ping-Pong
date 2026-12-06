@@ -1,13 +1,83 @@
 (() => {
   "use strict";
 
+  const I18N = globalThis.AiPingPongI18n || {
+    LANG_STORAGE_KEY: "aiPingPongLang",
+    resolveLang: () => "en",
+    normalizePref: (p) => (p === "zh" || p === "en" ? p : "auto"),
+    getPlatformLabel: (id) => ({ chatgpt: "ChatGPT", gemini: "Gemini", doubao: "Doubao", deepseek: "DeepSeek" }[id] || id),
+    t: (_, k) => k,
+    applyDomTranslations: () => {}
+  };
+
   const EXPORT_DRAFT_KEY = "aiPingPongExportDraft";
+  const LANG_KEY = I18N.LANG_STORAGE_KEY;
   let draft = null;
   let showReplies = true;
   let compactMode = true;
   let cardTheme = "light";
   let activeFilter = "all"; // "all" or platform id ("chatgpt" | "gemini" | "doubao" | "deepseek")
+  let langPref = "auto";
+  let currentLang = I18N.resolveLang("auto");
   let toastTimer = null;
+
+  function tr(key, params) {
+    return I18N.t(currentLang, key, params);
+  }
+
+  function platformLabel(id, fallback) {
+    if (!id) return fallback || "";
+    const resolved = I18N.getPlatformLabel(id, currentLang);
+    return resolved !== id ? resolved : fallback || id;
+  }
+
+  function getResolvedDraftTitle() {
+    if (!draft) return tr("defaultSheetTitle");
+    if (draft.isDefaultTitle) {
+      return draft.titleSource
+        ? tr("topicSheetTitle", { topic: draft.titleSource })
+        : tr("defaultSheetTitle");
+    }
+    return (draft.title || "").trim() || tr("defaultSheetTitle");
+  }
+
+  function formatMetaSummary(count, isFiltered, dateStr) {
+    if (isFiltered) {
+      return tr(count === 1 ? "metaSummaryOne" : "metaSummary", {
+        count,
+        filtered: tr("metaFilteredSuffix"),
+        date: dateStr
+      });
+    }
+    return tr(count === 1 ? "metaSummaryNoFilterOne" : "metaSummaryNoFilter", {
+      count,
+      date: dateStr
+    });
+  }
+
+  function applyLanguage(pref, persist = false) {
+    langPref = I18N.normalizePref(pref);
+    currentLang = I18N.resolveLang(langPref);
+    if (typeof document !== "undefined") {
+      document.title = tr("exportDocTitle");
+      I18N.applyDomTranslations(currentLang, document);
+      document.querySelectorAll(".lang-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.langPref === langPref);
+      });
+      const titleInput = document.getElementById("docTitleInput");
+      if (titleInput && draft && draft.isDefaultTitle) {
+        const nextTitle = getResolvedDraftTitle();
+        draft.title = nextTitle;
+        titleInput.value = nextTitle;
+      }
+      render();
+    }
+    if (persist) {
+      try {
+        chrome.storage.local.set({ [LANG_KEY]: langPref });
+      } catch (_) {}
+    }
+  }
 
   function showToast(msg, kind = "ok") {
     const el = document.getElementById("toast");
@@ -57,6 +127,16 @@
   }
 
   function getItemBlocks(item) {
+    if (item && item.forwardedPlaceholder) {
+      return [
+        {
+          type: "text",
+          text: tr("forwardedPlaceholder", {
+            platform: platformLabel(item.platform, item.platformLabel)
+          })
+        }
+      ];
+    }
     if (Array.isArray(item.blocks) && item.blocks.length > 0) {
       return item.blocks
         .map((b) => {
@@ -98,7 +178,7 @@
       if (!map.has(it.platform)) {
         map.set(it.platform, {
           id: it.platform,
-          label: it.platformLabel,
+          label: platformLabel(it.platform, it.platformLabel),
           color: it.platformColor,
           count: 0
         });
@@ -118,7 +198,7 @@
     );
     const target = cards[cards.length - 1];
     if (!target) {
-      showToast("未找到该模型的保留发言", "warn");
+      showToast(tr("toastNoKeptForModel"), "warn");
       return;
     }
     target.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -139,10 +219,13 @@
       banner.style.display = "none";
       return;
     }
-    const parts = draft.captureSummary.map((s) =>
-      s.count > 0 ? `${s.label}(${s.count}条)` : `${s.label}(未检测到对话)`
-    );
-    banner.textContent = `本次抓取状态：${parts.join(" · ")}。若某模型未抓取到，请切回双栏页打开对应历史对话后再点导出。`;
+    const parts = draft.captureSummary.map((s) => {
+      const label = platformLabel(s.platform, s.label);
+      return s.count > 0
+        ? tr("captureCountOk", { platform: label, count: s.count })
+        : tr("captureCountZero", { platform: label });
+    });
+    banner.textContent = tr("captureBannerText", { parts: parts.join(" · ") });
     banner.style.display = "block";
   }
 
@@ -155,15 +238,18 @@
     renderCaptureBanner();
 
     if (!draft || !Array.isArray(draft.items) || !draft.items.length) {
-      titleEl.textContent = "暂无可导出的讨论内容";
+      titleEl.textContent = tr("emptyTitle");
       pillsEl.innerHTML = "";
       metaEl.textContent = "";
-      timelineEl.innerHTML =
-        '<div class="empty-state">请回到「AI 乒乓球」双栏页面，与 AI 对话后再点击右上角「导出」。</div>';
+      timelineEl.innerHTML = "";
+      const empty = document.createElement("div");
+      empty.className = "empty-state";
+      empty.textContent = tr("emptyHint");
+      timelineEl.appendChild(empty);
       return;
     }
 
-    titleEl.textContent = draft.title || "多 AI 圆桌讨论实录";
+    titleEl.textContent = getResolvedDraftTitle();
 
     const includedAll = draft.items.filter((it) => it.included);
     const globalNumMap = new Map();
@@ -179,8 +265,8 @@
     const allBtn = document.createElement("button");
     allBtn.type = "button";
     allBtn.className = "pill-main";
-    allBtn.title = "显示全部模型与提问的完整圆桌记录";
-    allBtn.appendChild(document.createTextNode("全部"));
+    allBtn.title = tr("pillAllTitle");
+    allBtn.appendChild(document.createTextNode(tr("pillAll")));
     const allCnt = document.createElement("span");
     allCnt.className = "pill-count";
     allCnt.textContent = String(includedAll.length);
@@ -199,7 +285,7 @@
       const mainBtn = document.createElement("button");
       mainBtn.type = "button";
       mainBtn.className = "pill-main";
-      mainBtn.title = `筛选：只看 ${m.label} 的发言（再次点击恢复全部）`;
+      mainBtn.title = tr("pillFilterTitle", { platform: m.label });
       const dot = document.createElement("span");
       dot.className = "dot";
       dot.style.background = m.color;
@@ -219,7 +305,7 @@
       jumpBtn.type = "button";
       jumpBtn.className = "pill-jump no-print";
       jumpBtn.textContent = "↓";
-      jumpBtn.title = `跳到 ${m.label} 最近说的一句话`;
+      jumpBtn.title = tr("pillJumpTitle", { platform: m.label });
       jumpBtn.addEventListener("click", (e) => {
         e.stopPropagation();
         jumpToLatestOfModel(m.id);
@@ -230,8 +316,7 @@
     }
 
     const visibleCount = includedAll.filter(matchesFilter).length;
-    const filterNote = activeFilter === "all" ? "" : "（已筛选）";
-    metaEl.textContent = `${visibleCount} 条发言${filterNote} · ${formatDate(draft.createdAt)}`;
+    metaEl.textContent = formatMetaSummary(visibleCount, activeFilter !== "all", formatDate(draft.createdAt));
 
     timelineEl.innerHTML = "";
     draft.items.forEach((item, rawIdx) => {
@@ -251,7 +336,7 @@
 
       const idxBadge = document.createElement("span");
       idxBadge.className = "idx-badge";
-      idxBadge.textContent = item.included ? `#${globalNumMap.get(item.id)}` : "跳过";
+      idxBadge.textContent = item.included ? `#${globalNumMap.get(item.id)}` : tr("badgeSkipped");
       speaker.appendChild(idxBadge);
 
       const dot = document.createElement("span");
@@ -259,15 +344,17 @@
       dot.style.background = item.role === "user" ? "#64748b" : item.platformColor;
       speaker.appendChild(dot);
 
+      const itemPlatformLabel = platformLabel(item.platform, item.platformLabel);
+
       const name = document.createElement("span");
       name.className = "speaker-name";
-      name.textContent = item.role === "user" ? "我" : item.platformLabel;
+      name.textContent = item.role === "user" ? tr("speakerMe") : itemPlatformLabel;
       speaker.appendChild(name);
 
       if (item.role === "user") {
         const sub = document.createElement("span");
         sub.className = "speaker-sub";
-        sub.textContent = `提问给 ${item.platformLabel}`;
+        sub.textContent = tr("speakerAskTo", { platform: itemPlatformLabel });
         speaker.appendChild(sub);
       }
 
@@ -294,14 +381,14 @@
         render();
       });
       checkLabel.appendChild(checkbox);
-      checkLabel.appendChild(document.createTextNode("保留"));
+      checkLabel.appendChild(document.createTextNode(tr("ctrlKeep")));
       controls.appendChild(checkLabel);
 
       const upBtn = document.createElement("button");
       upBtn.type = "button";
       upBtn.className = "ctrl-btn";
       upBtn.textContent = "↑";
-      upBtn.title = "上移";
+      upBtn.title = tr("ctrlMoveUp");
       upBtn.disabled = rawIdx === 0;
       upBtn.addEventListener("click", () => {
         if (rawIdx > 0) {
@@ -315,7 +402,7 @@
       downBtn.type = "button";
       downBtn.className = "ctrl-btn";
       downBtn.textContent = "↓";
-      downBtn.title = "下移";
+      downBtn.title = tr("ctrlMoveDown");
       downBtn.disabled = rawIdx === draft.items.length - 1;
       downBtn.addEventListener("click", () => {
         if (rawIdx < draft.items.length - 1) {
@@ -333,14 +420,15 @@
         const reply = document.createElement("div");
         reply.className = "reply-badge";
         reply.style.borderLeftColor = item.replyTo.platformColor || "#64748b";
-        const verb = item.role === "user" ? "引用" : "回应";
+        const verb = tr(item.role === "user" ? "replyVerbUser" : "replyVerbAssistant");
         const refTag = liveRef ? `#${liveRef} ` : "";
+        const replyPlat = platformLabel(item.replyTo.platform, item.replyTo.platformLabel);
         const labelEl = document.createElement("b");
-        labelEl.textContent = `↪ ${verb} ${refTag}${item.replyTo.platformLabel}`;
+        labelEl.textContent = tr("replyLabel", { verb, ref: refTag, platform: replyPlat });
         reply.appendChild(labelEl);
         if (item.replyTo.snippet) {
           const snip = document.createElement("span");
-          snip.textContent = `· 「${item.replyTo.snippet}」`;
+          snip.textContent = tr("replySnippet", { snippet: item.replyTo.snippet });
           reply.appendChild(snip);
         }
         card.appendChild(reply);
@@ -396,7 +484,7 @@
         for (const im of item.images) {
           const img = document.createElement("img");
           img.src = im.dataUrl;
-          img.alt = im.alt || "讨论图片";
+          img.alt = im.alt || tr("imgAltFallback");
           imgBox.appendChild(img);
         }
         card.appendChild(imgBox);
@@ -417,6 +505,11 @@
     });
   }
 
+  function tokenizeForWrap(para) {
+    // Keep Latin/number words (plus attached punctuation) together while letting CJK/emoji break naturally per char
+    return para.match(/[A-Za-z0-9_@#%$€£¥+'’.-]+[,.;:!?)\]}"'’”]*|[ \t]+|./gu) || [];
+  }
+
   function wrapLines(ctx, text, maxWidth) {
     const paragraphs = String(text || "").replace(/\r\n/g, "\n").split("\n");
     const lines = [];
@@ -425,17 +518,44 @@
         lines.push("");
         continue;
       }
+      const tokens = tokenizeForWrap(para);
       let line = "";
-      for (const ch of Array.from(para)) {
-        const test = line + ch;
-        if (ctx.measureText(test).width > maxWidth && line.length > 0) {
-          lines.push(line);
-          line = ch;
-        } else {
+      for (const tok of tokens) {
+        const isSpace = /^[ \t]+$/.test(tok);
+        if (isSpace && !line) {
+          continue;
+        }
+        const test = line + tok;
+        if (ctx.measureText(test).width <= maxWidth) {
           line = test;
+          continue;
+        }
+        if (line.trim().length > 0) {
+          lines.push(line.replace(/[ \t]+$/, ""));
+          line = "";
+        }
+        if (isSpace) continue;
+
+        if (ctx.measureText(tok).width <= maxWidth) {
+          line = tok;
+        } else {
+          // Very long unbroken token (e.g. URL): break by character so it never overflows
+          let chunk = "";
+          for (const ch of Array.from(tok)) {
+            const candidate = chunk + ch;
+            if (ctx.measureText(candidate).width > maxWidth && chunk.length > 0) {
+              lines.push(chunk);
+              chunk = ch;
+            } else {
+              chunk = candidate;
+            }
+          }
+          line = chunk;
         }
       }
-      if (line) lines.push(line);
+      if (line.trim().length > 0) {
+        lines.push(line.replace(/[ \t]+$/, ""));
+      }
     }
     return lines;
   }
@@ -563,7 +683,7 @@
   async function renderLongPngBlob() {
     const included = getExportableItems();
     if (!included.length) {
-      throw new Error("当前视图下没有可导出的发言");
+      throw new Error(tr("errNoExportableItems"));
     }
 
     const palette =
@@ -599,7 +719,10 @@
             tableLine: "#dce1ea"
           };
 
-    const FONT_SANS = '"Microsoft YaHei", "PingFang SC", "Segoe UI", -apple-system, sans-serif';
+    const FONT_SANS =
+      currentLang === "en"
+        ? '"Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif'
+        : '"Microsoft YaHei", "PingFang SC", "Segoe UI", -apple-system, sans-serif';
     const W = 820;
     const PAD_X = 32;
     const CARD_W = W - PAD_X * 2;
@@ -620,21 +743,22 @@
     const measureCanvas = document.createElement("canvas");
     const mctx = measureCanvas.getContext("2d");
 
-    const titleText = (draft.title || "多 AI 圆桌讨论实录").trim();
+    const titleText = getResolvedDraftTitle();
     mctx.font = `700 22px ${FONT_SANS}`;
     const titleLines = wrapLines(mctx, titleText, CARD_W);
 
     const models = getModelStats(included);
-    const metaLine = `${included.length} 条发言 · ${formatDate(draft.createdAt)}`;
+    const metaLine = formatMetaSummary(included.length, false, formatDate(draft.createdAt));
 
     const laidOutCards = included.map((item) => {
       let replyLines = [];
       if (showReplies && item.replyTo) {
-        const verb = item.role === "user" ? "引用" : "回应";
+        const verb = tr(item.role === "user" ? "replyVerbUser" : "replyVerbAssistant");
         const refTag = item.liveReplyIndex ? `#${item.liveReplyIndex} ` : "";
+        const replyPlat = platformLabel(item.replyTo.platform, item.replyTo.platformLabel);
         const replyText =
-          `↪ ${verb} ${refTag}${item.replyTo.platformLabel}` +
-          (item.replyTo.snippet ? ` · 「${item.replyTo.snippet}」` : "");
+          tr("replyLabel", { verb, ref: refTag, platform: replyPlat }) +
+          (item.replyTo.snippet ? tr("replySnippet", { snippet: item.replyTo.snippet }) : "");
         mctx.font = `500 12.5px ${FONT_SANS}`;
         replyLines = wrapLines(mctx, replyText, INNER_W - 24);
       }
@@ -687,7 +811,7 @@
     if (totalH * dpr > 15500) dpr = 1.5;
     if (totalH * dpr > 15500) dpr = 1;
     if (totalH > 16000) {
-      throw new Error("对话过长超出单张长图高度上限，建议使用「导出 PDF」保存完整记录");
+      throw new Error(tr("errPngTooTall"));
     }
 
     const canvas = document.createElement("canvas");
@@ -776,7 +900,8 @@
       ctx.fill();
       cx += 16;
 
-      const speakerLabel = item.role === "user" ? "我" : item.platformLabel;
+      const itemPlat = platformLabel(item.platform, item.platformLabel);
+      const speakerLabel = item.role === "user" ? tr("speakerMe") : itemPlat;
       ctx.font = `700 14px ${FONT_SANS}`;
       ctx.fillStyle = palette.ink;
       ctx.fillText(speakerLabel, cx, cy + 2);
@@ -785,7 +910,7 @@
       if (item.role === "user") {
         ctx.font = `400 12px ${FONT_SANS}`;
         ctx.fillStyle = palette.muted;
-        const askTxt = `提问给 ${item.platformLabel}`;
+        const askTxt = tr("speakerAskTo", { platform: itemPlat });
         ctx.fillText(askTxt, cx, cy + 4);
         cx += ctx.measureText(askTxt).width + 8;
       }
@@ -853,7 +978,7 @@
       y += height + 16;
     }
 
-    const footText = "由 AI 乒乓球 · 多 AI 圆桌讨论工具整理";
+    const footText = tr("sheetFooter");
     ctx.font = `400 12px ${FONT_SANS}`;
     const fw = ctx.measureText(footText).width;
     ctx.fillStyle = palette.muted;
@@ -862,13 +987,13 @@
     return new Promise((resolve, reject) => {
       canvas.toBlob((blob) => {
         if (blob) resolve(blob);
-        else reject(new Error("生成长图失败"));
+        else reject(new Error(tr("errPngFailed")));
       }, "image/png");
     });
   }
 
   function sanitizeFilename(name) {
-    return String(name || "AI乒乓球讨论")
+    return String(name || tr("defaultFilename"))
       .replace(/[\\/:*?"<>|]/g, "_")
       .trim()
       .slice(0, 60);
@@ -880,9 +1005,14 @@
     try {
       const blob = await renderLongPngBlob();
       await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
-      showToast("长图已复制！切到微信电脑版或微博按 Ctrl+V 即可发送", "ok");
+      showToast(tr("toastPngCopied"), "ok");
     } catch (err) {
-      showToast("复制失败：" + (err && err.message ? err.message : "请改用「下载 PNG」"), "warn");
+      showToast(
+        tr("toastCopyFailed", {
+          error: err && err.message ? err.message : tr("toastCopyFallback")
+        }),
+        "warn"
+      );
     } finally {
       btn.disabled = false;
     }
@@ -896,14 +1026,14 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = sanitizeFilename(draft && draft.title) + ".png";
+      a.download = sanitizeFilename(getResolvedDraftTitle()) + ".png";
       document.body.appendChild(a);
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
-      showToast("长图 PNG 已开始下载", "ok");
+      showToast(tr("toastPngDownloaded"), "ok");
     } catch (err) {
-      showToast(err && err.message ? err.message : "生成长图失败", "err");
+      showToast(err && err.message ? err.message : tr("errPngFailed"), "err");
     } finally {
       btn.disabled = false;
     }
@@ -912,11 +1042,11 @@
   function handlePrintPdf() {
     const included = getExportableItems();
     if (!included.length) {
-      showToast("当前视图下没有可导出的发言", "warn");
+      showToast(tr("errNoExportableItems"), "warn");
       return;
     }
     const prevTitle = document.title;
-    document.title = sanitizeFilename(draft && draft.title);
+    document.title = sanitizeFilename(getResolvedDraftTitle());
     window.print();
     setTimeout(() => {
       document.title = prevTitle;
@@ -928,7 +1058,8 @@
     titleInput.addEventListener("input", () => {
       if (!draft) return;
       draft.title = titleInput.value;
-      document.getElementById("sheetTitle").textContent = draft.title || "多 AI 圆桌讨论实录";
+      draft.isDefaultTitle = false;
+      document.getElementById("sheetTitle").textContent = getResolvedDraftTitle();
     });
 
     document.getElementById("toggleCompact").addEventListener("change", (e) => {
@@ -951,16 +1082,34 @@
       });
     });
 
+    document.querySelectorAll(".lang-btn[data-lang-pref]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        applyLanguage(btn.dataset.langPref, true);
+      });
+    });
+
     document.getElementById("btnCopyPng").addEventListener("click", handleCopyPng);
     document.getElementById("btnDownloadPng").addEventListener("click", handleDownloadPng);
     document.getElementById("btnPrintPdf").addEventListener("click", handlePrintPdf);
 
-    chrome.storage.local.get(EXPORT_DRAFT_KEY, (data) => {
-      draft = data && data[EXPORT_DRAFT_KEY] ? data[EXPORT_DRAFT_KEY] : null;
-      if (draft && draft.title) {
-        titleInput.value = draft.title;
+    try {
+      if (chrome.storage && chrome.storage.onChanged) {
+        chrome.storage.onChanged.addListener((changes, areaName) => {
+          if (areaName === "local" && changes[LANG_KEY]) {
+            applyLanguage(changes[LANG_KEY].newValue, false);
+          }
+        });
       }
-      render();
+    } catch (_) {}
+
+    chrome.storage.local.get([EXPORT_DRAFT_KEY, LANG_KEY], (data) => {
+      draft = data && data[EXPORT_DRAFT_KEY] ? data[EXPORT_DRAFT_KEY] : null;
+      langPref = I18N.normalizePref(data && data[LANG_KEY]);
+      currentLang = I18N.resolveLang(langPref);
+      if (draft) {
+        titleInput.value = getResolvedDraftTitle();
+      }
+      applyLanguage(langPref, false);
     });
   }
 

@@ -1,24 +1,89 @@
 (() => {
   "use strict";
 
+  const I18N = globalThis.AiPingPongI18n || {
+    LANG_STORAGE_KEY: "aiPingPongLang",
+    resolveLang: () => "en",
+    normalizePref: (p) => (p === "zh" || p === "en" ? p : "auto"),
+    detectSystemLang: () => "en",
+    getPlatformLabel: (id) => ({ chatgpt: "ChatGPT", gemini: "Gemini", doubao: "Doubao", deepseek: "DeepSeek" }[id] || id),
+    t: (_, k) => k,
+    applyDomTranslations: () => {}
+  };
+
   const PLATFORMS = {
-    chatgpt: { label: "ChatGPT", url: "https://chatgpt.com/", color: "#10a37f" },
-    gemini: { label: "Gemini", url: "https://gemini.google.com/", color: "#4285f4" },
-    doubao: { label: "豆包", url: "https://www.doubao.com/chat/", color: "#ff6b35" },
-    deepseek: { label: "DeepSeek", url: "https://chat.deepseek.com/", color: "#4f6ef7" }
+    chatgpt: { url: "https://chatgpt.com/", color: "#10a37f" },
+    gemini: { url: "https://gemini.google.com/", color: "#4285f4" },
+    doubao: { url: "https://www.doubao.com/chat/", color: "#ff6b35" },
+    deepseek: { url: "https://chat.deepseek.com/", color: "#4f6ef7" }
   };
 
   const STORAGE_KEY = "aiPingPongSelection";
   const SCALE_KEY = "aiPingPongScale";
   const EXPORT_DRAFT_KEY = "aiPingPongExportDraft";
+  const LANG_KEY = I18N.LANG_STORAGE_KEY;
   const ALLOWED_SCALES = [0.78, 0.88, 1];
   const selected = { left: "chatgpt", right: "gemini" };
   let currentScale = 0.88;
+  let langPref = "auto";
+  let currentLang = I18N.resolveLang("auto");
   const frames = { left: {}, right: {} };
   const relayHistory = [];
   const pending = new Map();
   let reqSeq = 0;
   let toastTimer = null;
+
+  function tr(key, params) {
+    return I18N.t(currentLang, key, params);
+  }
+
+  function platformLabel(id, lang = currentLang) {
+    return I18N.getPlatformLabel(id, lang);
+  }
+
+  function sideLabel(side, capitalized = false) {
+    if (capitalized) {
+      return tr(side === "left" ? "sideLeftCap" : "sideRightCap");
+    }
+    return tr(side === "left" ? "sideLeft" : "sideRight");
+  }
+
+  function refreshSelectLabels() {
+    for (const selectId of ["selectL", "selectR"]) {
+      const select = document.getElementById(selectId);
+      if (!select) continue;
+      for (const opt of Array.from(select.options)) {
+        opt.textContent = platformLabel(opt.value);
+      }
+    }
+  }
+
+  function applyLanguage(pref, persist = false) {
+    langPref = I18N.normalizePref(pref);
+    currentLang = I18N.resolveLang(langPref);
+    if (typeof document !== "undefined") {
+      document.title = tr("panelDocTitle");
+      I18N.applyDomTranslations(currentLang, document);
+      refreshSelectLabels();
+      document.querySelectorAll(".lang-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.langPref === langPref);
+      });
+      const hintEl = document.getElementById("langHint");
+      if (hintEl) {
+        if (langPref === "auto") {
+          const sysLang = I18N.detectSystemLang();
+          hintEl.textContent = tr(sysLang === "zh" ? "langAutoHintZh" : "langAutoHintEn");
+        } else {
+          hintEl.textContent = "";
+        }
+      }
+    }
+    if (persist) {
+      try {
+        chrome.storage.local.set({ [LANG_KEY]: langPref });
+      } catch (_) {}
+    }
+  }
 
   function showToast(message, kind = "ok") {
     const el = document.getElementById("toast");
@@ -42,7 +107,7 @@
   function loadSelection() {
     return new Promise((resolve) => {
       try {
-        chrome.storage.local.get([STORAGE_KEY, SCALE_KEY], (data) => {
+        chrome.storage.local.get([STORAGE_KEY, SCALE_KEY, LANG_KEY], (data) => {
           const saved = data && data[STORAGE_KEY];
           if (saved) {
             if (PLATFORMS[saved.left]) selected.left = saved.left;
@@ -52,6 +117,8 @@
           if (ALLOWED_SCALES.includes(savedScale)) {
             currentScale = savedScale;
           }
+          langPref = I18N.normalizePref(data && data[LANG_KEY]);
+          currentLang = I18N.resolveLang(langPref);
           resolve();
         });
       } catch (_) {
@@ -116,7 +183,7 @@
     const frame = frames[side][id];
     if (!frame) return;
     frame.src = PLATFORMS[id].url;
-    showToast(`正在刷新 ${PLATFORMS[id].label}...`);
+    showToast(tr("toastRefreshing", { platform: platformLabel(id) }));
   }
 
   function openInNewTab(side) {
@@ -135,10 +202,10 @@
         3000
       );
       if (!res || !res.ok || !res.toggled) {
-        showToast(`未找到 ${PLATFORMS[id].label} 侧边栏按钮，请直接点网页左上角开关`, "warn");
+        showToast(tr("toastSidebarNotFound", { platform: platformLabel(id) }), "warn");
       }
     } catch (_) {
-      showToast(`${PLATFORMS[id].label} 页面尚未就绪，请稍后再试`, "warn");
+      showToast(tr("toastPageNotReady", { platform: platformLabel(id) }), "warn");
     }
   }
 
@@ -204,7 +271,7 @@
     const dstFrame = frames[dstSide][dstId];
 
     if (!srcFrame || !dstFrame) {
-      showToast("请先确保左右两个面板都已打开", "warn");
+      showToast(tr("toastEnsureBothPanes"), "warn");
       return;
     }
 
@@ -213,10 +280,14 @@
     );
     buttons.forEach((b) => (b.disabled = true));
 
-    const srcSideLabel = srcSide === "left" ? "左侧" : "右侧";
-    const dstSideLabel = dstSide === "left" ? "左侧" : "右侧";
+    const srcSideLabel = sideLabel(srcSide);
+    const dstSideLabel = sideLabel(dstSide);
+    const srcSideCap = sideLabel(srcSide, true);
+    const dstSideCap = sideLabel(dstSide, true);
+    const srcPlat = platformLabel(srcId);
+    const dstPlat = platformLabel(dstId);
     let slowTimer = setTimeout(() => {
-      showToast(`正在从${srcSideLabel} ${PLATFORMS[srcId].label} 提取并填入，请稍候…`, "ok");
+      showToast(tr("toastExtractingSlow", { side: srcSideLabel, platform: srcPlat }), "ok");
     }, 800);
     const clearSlowTimer = () => {
       if (slowTimer) {
@@ -233,7 +304,8 @@
           {
             action: "EXTRACT",
             platform: srcId,
-            full
+            full,
+            lang: currentLang
           },
           15000
         );
@@ -241,7 +313,7 @@
         clearSlowTimer();
         if (err.message === "TIMEOUT") {
           showToast(
-            `${srcSideLabel} ${PLATFORMS[srcId].label} 面板响应超时；若页面仍在加载或未登录，请稍等或点 ↗ 登录、点 ↻ 刷新`,
+            tr("toastSrcTimeout", { side: srcSideLabel, sideCap: srcSideCap, platform: srcPlat }),
             "warn"
           );
           return;
@@ -251,7 +323,14 @@
 
       if (!extractRes || !extractRes.ok) {
         clearSlowTimer();
-        showToast(`读取${srcSideLabel} ${PLATFORMS[srcId].label} 失败：${extractRes?.error || "未知错误"}`, "err");
+        showToast(
+          tr("toastReadFailed", {
+            side: srcSideLabel,
+            platform: srcPlat,
+            error: extractRes?.error || tr("unknownError")
+          }),
+          "err"
+        );
         return;
       }
 
@@ -260,9 +339,11 @@
         clearSlowTimer();
         const diag = extractRes.debug ? ` [${extractRes.debug}]` : "";
         showToast(
-          full
-            ? `${srcSideLabel} ${PLATFORMS[srcId].label} 中没有可分享的完整对话${diag}`
-            : `${srcSideLabel} ${PLATFORMS[srcId].label} 中没有找到可分享的最后一条 AI 回答${diag}`,
+          tr(full ? "toastNoFullConv" : "toastNoLastReply", {
+            side: srcSideLabel,
+            platform: srcPlat,
+            diag
+          }),
           "warn"
         );
         return;
@@ -276,7 +357,8 @@
             action: "INSERT",
             platform: dstId,
             text,
-            full
+            full,
+            lang: currentLang
           },
           15000
         );
@@ -284,7 +366,7 @@
         clearSlowTimer();
         if (err.message === "TIMEOUT") {
           showToast(
-            `${dstSideLabel} ${PLATFORMS[dstId].label} 面板响应超时；若尚未登录，请点 ↗ 在新标签页登录，再点 ↻ 刷新`,
+            tr("toastDstTimeout", { side: dstSideLabel, sideCap: dstSideCap, platform: dstPlat }),
             "warn"
           );
           return;
@@ -306,19 +388,27 @@
           norm: normalizeText(text)
         });
         showToast(
-          `已把${srcSideLabel} ${PLATFORMS[srcId].label} 填入${dstSideLabel} ${PLATFORMS[dstId].label} 输入框，请检查后按回车发送`,
+          tr("toastInsertedOk", {
+            srcSide: srcSideLabel,
+            srcPlatform: srcPlat,
+            dstSide: dstSideLabel,
+            dstPlatform: dstPlat
+          }),
           "ok"
         );
       } else if (status === "DRAFT") {
-        showToast(`${dstSideLabel} ${PLATFORMS[dstId].label} 输入框已有草稿，已停止，避免覆盖`, "warn");
+        showToast(tr("toastDraftBlocked", { side: dstSideLabel, platform: dstPlat }), "warn");
       } else if (status === "NOINPUT") {
-        showToast(`未找到${dstSideLabel} ${PLATFORMS[dstId].label} 输入框，请确认已登录并处于对话页`, "warn");
+        showToast(tr("toastNoInput", { side: dstSideLabel, platform: dstPlat }), "warn");
       } else {
-        showToast(`填入${dstSideLabel} ${PLATFORMS[dstId].label} 失败，请重试`, "err");
+        showToast(tr("toastInsertFailed", { side: dstSideLabel, platform: dstPlat }), "err");
       }
     } catch (err) {
       clearSlowTimer();
-      showToast("分享失败：" + (err && err.message ? err.message : String(err)), "err");
+      showToast(
+        tr("toastShareFailed", { error: err && err.message ? err.message : String(err) }),
+        "err"
+      );
     } finally {
       clearSlowTimer();
       buttons.forEach((b) => (b.disabled = false));
@@ -346,6 +436,7 @@
 
     const transcriptMarkers = [
       "以下是另一位 AI 助手与用户的对话记录（保留较新部分），请在此基础上继续讨论或补充你的观点，无需从头解释：",
+      "Below is a conversation transcript between a user and another AI assistant (most recent part). Please continue the discussion or add your perspective from here without starting over:",
       "You are taking over an in-progress conversation from another AI assistant whose usage limit was reached. Below is the transcript (most recent part). Continue the work from where it left off — do not restart or re-explain."
     ];
     for (const marker of transcriptMarkers) {
@@ -360,19 +451,25 @@
       }
     }
 
-    const singlePrefixRe = /请只针对以下这条最近的回答继续讨论，不要引入更早上下文：\s*/;
-    const m = raw.match(singlePrefixRe);
-    if (m) {
-      hadRelayPrefix = true;
-      const before = raw.slice(0, m.index).trim();
-      const after = raw.slice(m.index + m[0].length).trim();
-      if (before && !userPrefixBeforeTranscript) {
-        userPrefixBeforeTranscript = before;
+    const singlePrefixPatterns = [
+      /请只针对以下这条最近的回答继续讨论，不要引入更早上下文：\s*/,
+      /Please continue the discussion based only on the latest reply below,\s*without pulling in earlier context:\s*/i
+    ];
+    for (const singlePrefixRe of singlePrefixPatterns) {
+      const m = raw.match(singlePrefixRe);
+      if (m) {
+        hadRelayPrefix = true;
+        const before = raw.slice(0, m.index).trim();
+        const after = raw.slice(m.index + m[0].length).trim();
+        if (before && !userPrefixBeforeTranscript) {
+          userPrefixBeforeTranscript = before;
+        }
+        raw = after;
+        break;
       }
-      raw = after;
     }
 
-    raw = raw.replace(/^(Gemini\s*说|ChatGPT\s*说|豆包\s*说|DeepSeek\s*说)\s*\n+/i, "").trim();
+    raw = raw.replace(/^(Gemini|ChatGPT|豆包|Doubao|DeepSeek)\s*(说|said)\s*[:：]?\s*\n+/i, "").trim();
     return {
       body: raw,
       hadRelayPrefix,
@@ -429,7 +526,7 @@
       const idx = remainder.indexOf(headProbe);
       if (idx > 6) {
         const before = remainder.slice(0, idx).trim();
-        if (before.length >= 4 && !/^(转发|引用|回复|看看)[:：]?$/.test(before)) {
+        if (before.length >= 4 && !/^(转发|引用|回复|看看|forward|forwarded|quote|reply|see)[:：]?$/i.test(before)) {
           return before;
         }
       }
@@ -438,7 +535,7 @@
       const idx = remainder.lastIndexOf(tailProbe);
       if (idx !== -1) {
         const after = remainder.slice(idx + tailProbe.length).trim();
-        const cleanedAfter = after.replace(/^(显示更多|收起|\.{2,}|…+)\s*/g, "").trim();
+        const cleanedAfter = after.replace(/^(显示更多|收起|展开|Show more|Show less|\.{2,}|…+)\s*/gi, "").trim();
         if (cleanedAfter.length >= 6) {
           return cleanedAfter;
         }
@@ -473,7 +570,7 @@
           msgIdx: mIdx,
           side: stream.side,
           platform: stream.platform,
-          platformLabel: PLATFORMS[stream.platform]?.label || stream.platform,
+          platformLabel: platformLabel(stream.platform),
           platformColor: PLATFORMS[stream.platform]?.color || "#64748b",
           role: m.role,
           text: m.text,
@@ -565,7 +662,14 @@
           }
         } else {
           // User added their own follow-up question: keep only the follow-up + attach reply badge
-          uNode.text = extra || `（向 ${stream.platformLabel || PLATFORMS[stream.platform]?.label} 转发讨论）`;
+          if (extra) {
+            uNode.text = extra;
+          } else {
+            uNode.text = tr("forwardedPlaceholder", {
+              platform: stream.platformLabel || platformLabel(stream.platform)
+            });
+            uNode.forwardedPlaceholder = true;
+          }
           uNode.blocks = [{ type: "text", text: uNode.text }];
           uNode.replyTo = replyInfo;
         }
@@ -667,6 +771,7 @@
       platformColor: n.platformColor,
       side: n.side,
       text: n.text,
+      forwardedPlaceholder: Boolean(n.forwardedPlaceholder),
       blocks: n.blocks,
       images: n.images,
       timestamp: n.timestamp,
@@ -696,10 +801,14 @@
     }
 
     const firstTitle = uniqueStreams.map((s) => s.title).find((t) => t && t.length > 0);
-    const title = firstTitle ? `${firstTitle} · 多 AI 圆桌讨论` : "多 AI 圆桌讨论实录";
+    const title = firstTitle
+      ? tr("topicSheetTitle", { topic: firstTitle })
+      : tr("defaultSheetTitle");
 
     return {
       title,
+      titleSource: firstTitle || "",
+      isDefaultTitle: true,
       createdAt: new Date().toISOString(),
       models,
       captureSummary,
@@ -726,7 +835,7 @@
   async function openExportPreview() {
     const btn = document.getElementById("btnExport");
     btn.disabled = true;
-    showToast("正在抓取各栏对话与图片，整理圆桌记录…", "ok");
+    showToast(tr("toastExportGathering"), "ok");
 
     try {
       const targets = [];
@@ -759,7 +868,7 @@
       });
 
       if (retryIndices.length > 0) {
-        showToast("检测到页面正在收尾渲染，等待 1 秒后自动复抓…", "ok");
+        showToast(tr("toastExportRetrying"), "ok");
         await new Promise((resolve) => setTimeout(resolve, 1200));
         const retried = await Promise.all(retryIndices.map((idx) => extractSingleTarget(targets[idx])));
         retryIndices.forEach((origIdx, j) => {
@@ -777,7 +886,7 @@
         if (!prev || count > prev.count) {
           summaryByPlatform.set(r.platform, {
             platform: r.platform,
-            label: PLATFORMS[r.platform]?.label || r.platform,
+            label: platformLabel(r.platform),
             color: PLATFORMS[r.platform]?.color || "#64748b",
             count,
             status: r.status
@@ -789,7 +898,7 @@
       const streams = results.filter((r) => Array.isArray(r.messages) && r.messages.length > 0);
       const draft = buildRoundtableExport(streams, captureSummary);
       if (!draft || !draft.items.length) {
-        showToast("当前没有可导出的对话内容，请先与 AI 对话后再试", "warn");
+        showToast(tr("toastExportEmpty"), "warn");
         return;
       }
 
@@ -804,9 +913,17 @@
       });
 
       chrome.tabs.create({ url: chrome.runtime.getURL("export.html") });
-      showToast(`已整理 ${draft.items.length} 条发言，正在打开导出预览页`, "ok");
+      showToast(
+        tr(draft.items.length === 1 ? "toastExportReadyOne" : "toastExportReady", {
+          count: draft.items.length
+        }),
+        "ok"
+      );
     } catch (err) {
-      showToast("整理导出失败：" + (err && err.message ? err.message : String(err)), "err");
+      showToast(
+        tr("toastExportFailed", { error: err && err.message ? err.message : String(err) }),
+        "err"
+      );
     } finally {
       btn.disabled = false;
     }
@@ -848,6 +965,45 @@
     });
   }
 
+  function initSettingsPopover() {
+    const wrap = document.getElementById("settingsWrap");
+    const btn = document.getElementById("btnSettings");
+    if (!wrap || !btn) return;
+
+    const setOpen = (open) => {
+      wrap.classList.toggle("is-open", open);
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+    };
+
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setOpen(!wrap.classList.contains("is-open"));
+    });
+
+    document.addEventListener("click", (e) => {
+      if (!wrap.contains(e.target)) {
+        setOpen(false);
+      }
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+      }
+    });
+
+    // Close popover when user clicks into an embedded AI iframe
+    window.addEventListener("blur", () => {
+      setOpen(false);
+    });
+
+    document.querySelectorAll(".lang-btn").forEach((langBtn) => {
+      langBtn.addEventListener("click", () => {
+        applyLanguage(langBtn.dataset.langPref, true);
+      });
+    });
+  }
+
   async function init() {
     await loadSelection();
 
@@ -861,16 +1017,29 @@
       ["right", "selectR"]
     ]) {
       const select = document.getElementById(selectId);
-      for (const [id, p] of Object.entries(PLATFORMS)) {
+      for (const id of Object.keys(PLATFORMS)) {
         const opt = document.createElement("option");
         opt.value = id;
-        opt.textContent = p.label;
+        opt.textContent = platformLabel(id);
         select.appendChild(opt);
       }
       select.value = selected[side];
       select.addEventListener("change", () => switchPlatform(side, select.value, true));
       switchPlatform(side, selected[side], false);
     }
+
+    applyLanguage(langPref, false);
+    initSettingsPopover();
+
+    try {
+      if (chrome.storage && chrome.storage.onChanged) {
+        chrome.storage.onChanged.addListener((changes, areaName) => {
+          if (areaName === "local" && changes[LANG_KEY]) {
+            applyLanguage(changes[LANG_KEY].newValue, false);
+          }
+        });
+      }
+    } catch (_) {}
 
     document.getElementById("btnShareLR").addEventListener("click", () => share(false, false));
     document.getElementById("btnShareRL").addEventListener("click", () => share(true, false));

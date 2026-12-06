@@ -1,71 +1,76 @@
-﻿# AI Ping Pong｜AI 乒乓球
+﻿# AI Ping Pong
 
-在单个 Chrome / Edge 标签页中并排显示两个 AI 网页，一键把一侧的最后一条回答或完整对话填入另一侧的输入框，方便多模型交叉验证与连续讨论。
+**English** | [简体中文](README.zh-CN.md)
 
-## 推荐使用：Chrome / Edge 浏览器扩展（v0.4.2）
+Use two AI web apps side by side inside a single Chrome / Edge tab, relay either the latest reply or the full loaded conversation into the other pane's input box with one click, and export multi-AI roundtable transcripts as PNG or PDF.
 
-扩展使用你日常 Chrome / Edge 的网站会话。用户已反馈在普通网页登录后，面板可识别 Gemini 登录状态；不保证所有账号、浏览器设置、网络和未来网页版本均可用。无需 Node.js、Electron、API key 或自建后端。本次验证环境为 Windows，其他操作系统尚未回归验证。
+## Recommended: Chrome / Edge Extension (v0.5.0)
 
-### 安装步骤
+The extension runs inside your regular Chrome / Edge browser profile and reuses your existing website sessions (user feedback confirmed Gemini sign-in works after signing into Gemini in a normal browser tab; availability still depends on account security checks, browser settings, network, and future website changes). No Node.js, Electron, API keys, or external backend required. Verified on Windows; macOS/Linux have not been regression-tested in this release.
 
-1. 在本仓库点击 **Code → Download ZIP**，解压到一个固定目录，找到 `extension` 文件夹。
-2. 在 Chrome 地址栏输入 `chrome://extensions/`（Edge 为 `edge://extensions/`）并回车。
-3. 打开右上角 **「开发者模式」**。
-4. 点击 **「加载已解压的扩展程序」**，选择 `extension` 文件夹。
-5. 点击浏览器工具栏的 **「AI 乒乓球」** 图标（或按 `Alt + Shift + P`）即可打开单标签页双栏工作台。
+### Installation
 
-首次先在普通浏览器标签页分别登录所需网站，再回工作台刷新面板。快捷键冲突时可在扩展快捷键设置中调整。GitHub 历史 `.exe` 属于旧桌面版，**不包含 0.4.x 扩展功能**；当前源码版本不表示同版本二进制或商店包已发布。
+1. Click **Code → Download ZIP** on this repository, extract it to a permanent folder, and locate the `extension` folder.
+2. Open `chrome://extensions/` in Chrome (or `edge://extensions/` in Edge).
+3. Enable **Developer mode** in the top-right corner.
+4. Click **Load unpacked** and select the `extension` folder.
+5. Click the **AI Ping Pong** toolbar icon (or press `Alt + Shift + P`) to open the split workspace tab.
 
-更新前保存未发送草稿及需要保留的导出文件。在原安装目录更新源码，去扩展管理页点「重新加载」，再刷新双栏页；帮助浮层应显示 `0.4.2`。保持原安装路径，避免不必要地卸载重装。刷新工作台会清空本次后台面板缓存和互传日志，具体历史对话需重新打开。
+Before first use, sign in to the AI websites you need in regular browser tabs, then reload the panes in the workspace. If `Alt + Shift + P` conflicts with another shortcut, adjust it in Chrome's extension shortcuts page. Historical `.exe` files under GitHub Releases belong to the legacy Electron desktop build and **do not include 0.4.x / 0.5.x extension features**.
 
-### 功能说明
+When updating: save any unsent drafts and exports first, update the files in your existing folder, click **Reload** on the extensions page, and refresh the split workspace tab (`v0.5.0` should appear in the Settings & Help popover). Refreshing the workspace clears cached background panes and the in-session relay log.
 
-- **自由组合四家平台**：左右各有一个下拉框，独立选择 **ChatGPT、Gemini、豆包、DeepSeek**，同一工作台内切换时保留已创建面板。这里选的是网站平台，具体模型版本仍由网站内部决定。
-- **四向等权互传**：
-  - `单条 →` / `← 单条`：只提取来源侧最后一条 AI 回答，填入对面输入框。
-  - `完整 →` / `← 完整`：提取来源侧当前已加载的完整对话，填入对面输入框。
-  - **只填入、不自动发送**：所有内容都需你确认后自行按 Enter 发送；若目标输入框已有草稿，程序会自动停止，避免覆盖。
-- **单行 44px 极简顶栏**：
-  - 模型框左侧提供 **边栏切换按钮**（展开/收起该侧网页历史边栏）；
-  - 模型框右侧提供 **刷新 `↻`** 与 **新标签页打开 `↗`**（若某平台尚未登录，可点 `↗` 在普通标签页登录后再回来刷新）；
-  - 最右侧提供 **小 `A` / 中 `A` / 大 `A`**（78% / 88% / 100%）三档字号缩放，并自动记住设置；
-  - 提供 **「导出」** 按钮：自动合并多模型讨论与图片，去重转发内容并挂轻引用条，按圆桌时间线预览编辑后一键 **复制长图（可直接 `Ctrl + V` 发微信电脑版/微博）**、**下载 PNG** 或 **导出 PDF**；
-  - 拖动两栏中间分隔线可自由调节宽度，双击恢复 50/50。
+### Features
 
-两种分享的引导语均以中文为主：单条请对方针对最近回答继续讨论，完整请对方结合对话记录补充观点。它们用途不同，并非仅翻译差别。单条不会清除目标网站原有上下文；分享只传文字，不复制图片或附件。当前没有语言切换，超长裁剪标记仍可能显示英文。三档缩放改变整个网页的尺寸与响应式布局，不只是字号，默认 88%。
+- **Full English & Chinese Bilingual Support (v0.5.0)**:
+  - **English by default** on all non-Chinese browsers/systems; automatically switches to Chinese only on Chinese system locales (`zh*`).
+  - **3-mode language switcher** (**`Auto | 中文 | EN`**) inside the top-right **Settings & Help** popover (and on the Export Preview toolbar), synced in real time across workspace and export preview tabs.
+  - Switches the entire UI, toast notifications, platform labels (`Doubao` / `豆包`), **left/right relay prompt templates**, full-transcript role prefixes (`User:` / `Assistant:` vs `用户：` / `AI：`), trimmed-length notices, Export Preview cards, PNG long-image canvas, and default download filenames.
+  - Chrome extension metadata (`name`, `description`, toolbar tooltip, shortcut description) is localized via `_locales/en`, `_locales/zh_CN`, and `_locales/zh_TW`.
+- **Mix & Match Four AI Platforms**: Independent left/right dropdowns for **ChatGPT, Gemini, Doubao, and DeepSeek**, preserving created panes as you switch platforms within the same workspace session. (Selections choose the website platform; specific underlying models are controlled inside each site.)
+- **Four-Way Equal Relay**:
+  - `← Last` / `Last →`: Extracts only the latest AI reply from one side and inserts it into the other side's input box.
+  - `← Full` / `Full →`: Extracts the currently loaded conversation transcript and inserts it into the other side's input box.
+  - **Draft-only (never auto-sends)**: You always review and press Enter manually. If the target input already contains text, insertion stops to prevent overwriting your draft.
+- **Compact 44px Single-Row Top Bar**:
+  - Per-pane **sidebar toggle** buttons, **reload (`↻`)**, and **open in new tab (`↗`)**;
+  - Three-step page zoom (**`A` / `A` / `A`** for 78% / 88% / 100%, saved automatically; scales entire embedded pages and responsive layouts);
+  - **Export** button to merge multi-AI conversations into a single roundtable timeline;
+  - Draggable center divider (double-click to reset 50/50).
 
-### 导出预览（0.4.2）
+Single-reply relay does not clear existing context in the target thread; relaying transfers text only (no images or attachments). Website-owned UI language inside each embedded site remains controlled by that site.
 
-- 读取当前工作台已创建的各平台面板，包括切换后隐藏的面板；不会读取账号下所有历史，也不会恢复刷新前关闭的面板。
-- 每条标注发言平台，个人提问标注「我 · 提问给某平台」；不自动识别平台内部具体模型版本。
-- 依据文字相似度及本次互传日志折叠重复转发、附上引用条。识别可能有误，可手动取消保留、上下调序；导出前检查完整性与顺序。
-- 普通 HTML 表格按带边框的行列表格显示，默认开启「去空行」，可关闭；复杂合并表格、代码格式和图片原位置不保证原样保留。
-- 点顶部平台名只看它的 AI 回答，点 `↓` 回到全部视图并定位到该平台最近的保留回答。PNG / PDF 都遵循当前筛选和保留设置。
-- 可修改标题、切换引用条及浅色 / 深色；复制长图成功后自行粘贴到微信电脑版等应用，扩展不会直接代发。剪贴板失败可改用下载 PNG。
+### Export Preview & Long PNG / PDF
 
-导出抓取期间按钮暂不可点；检测到仍在生成或当前可见面板为空时，约等 **1.2 秒重试一次**。不是无限等待，也不保证发现“前面已有内容、但最后一条缺失”的情况。等回答结束再导出，缺内容时稍后重试；某个平台汇总为 0 条时预览顶部会提示。
+- Collects currently created panes in the workspace (including panes hidden after switching platforms); does not read your full account history or recover panes closed before a refresh.
+- Labels each turn by platform (`Me · To <Platform>` for your prompts) and automatically folds detected cross-pane forwards (recognizing both English and Chinese relay templates) into lightweight reply badges. Because heuristic matching can misclassify edge cases, you can toggle **Keep**, reorder cards (`↑` / `↓`), or edit the title before exporting.
+- Preserves standard HTML tables as bordered tables across Preview, Print-to-PDF, and 2x PNG long images, with a **Compact** toggle (on by default) to remove excess blank lines and **word-aware English line wrapping** on PNG canvas.
+- Interactive platform pills at the top let you filter to a single AI's replies or click `↓` to jump to its latest kept reply. PNG and PDF exports follow your current filter and Keep settings.
+- Supports **Copy PNG** (paste anywhere via `Ctrl+V` / `Cmd+V`), **Save PNG**, and browser **Export PDF** (Save as PDF via Print dialog) in Light or Dark card themes.
 
-时间标识是扩展**观察到消息时的本机时间**，不是网站服务器发言时间。历史消息可能无时间；排序先保证网页内顺序和引用依赖，再以可用时间辅助，不能保证跨平台真实时间线完全准确。详细边界见 [已知问题](KNOWN-ISSUES.md)。
+During capture, if a pane appears to be streaming or a visible pane returns empty, the extension waits ~1.2s and retries once automatically. Message timestamps reflect the **local observation time** when the extension saw a message appear, not server-side timestamps. See [KNOWN-ISSUES.md](KNOWN-ISSUES.md) for full caveats and troubleshooting.
 
-## 数据与限制
+## Data, Permissions & Limitations
 
-- 扩展直接使用各服务的网页版，不需要 API key；登录状态、可用地区和使用额度仍由各服务决定。
-- 扩展没有自建上传后端或统计服务，不直接读取账号密码或网站 Cookie；网页请求、用户发送给 AI 的内容和抓取远程图片的请求仍会经过对应网站或图片服务。
-- 为嵌入网页，`declarativeNetRequest` 对匹配 AI 域名范围的 `sub_frame` 请求移除 `X-Frame-Options`、整个 `Content-Security-Policy` 和 `Content-Security-Policy-Report-Only`。域名规则可能匹配子域，作用不限于本扩展发起的子框架；不改顶层标签页响应或所有网站。这会减少匹配嵌入页面原有的安全限制。[实际规则](extension/rules/frame-rules.json)
-- `storage` 保存平台选择、缩放、最近一份导出草稿和消息观察时间索引。索引键含平台、角色和归一化消息前缀，**不是纯匿名时间数据**；草稿可含全文和图片，受浏览器存储配额限制。预览编辑不会自动写回草稿，刷新预览可能丢失编辑。卸载扩展可清除其存储，但不删除网站历史和已下载文件。
-- 完整对话模式仅能读取页面当前已加载的文本，未加载历史、图片或附件可能不完整；超过 120,000 字符时保留较新的部分。
-- 各 AI 网站前端改版可能导致边栏按钮、回答提取或输入框适配需要更新。
+- Uses each AI provider's official web interface directly—no API keys needed. Account access, regional availability, and usage limits are governed by each provider.
+- The extension has no custom upload backend or analytics and does not read passwords or site cookies directly. Web traffic, prompts sent to AIs, and remote image fetches go to the respective websites/image hosts.
+- To display websites side by side in iframes, `declarativeNetRequest` strips `X-Frame-Options`, `Content-Security-Policy`, and `Content-Security-Policy-Report-Only` on `sub_frame` requests matching the four supported AI domains (see [extension/rules/frame-rules.json](extension/rules/frame-rules.json)). This applies to matching subframes beyond this extension's own panes and relaxes those sites' subframe security headers; top-level tabs and other domains are untouched.
+- `chrome.storage.local` stores platform selections, zoom scale, language preference (`auto` / `zh` / `en`), the latest export draft (which may contain conversation text and images), and a local message-observation timestamp index (keys include platform, role, and normalized message prefix). Uninstalling the extension removes its local storage without deleting website histories or downloaded files.
+- Full-transcript relay reads only messages currently loaded in the page DOM and trims beyond 120,000 characters (keeping the newest portion).
+- Frontend updates on any of the four AI websites may require selector updates for sidebar toggles, extraction, or input insertion.
 
-具体排查、图片数量、长图高度、时间索引及导出遗漏问题均记在 **[KNOWN-ISSUES.md](KNOWN-ISSUES.md)**。版本变化见 [CHANGELOG.md](CHANGELOG.md)，当前版本说明见 [RELEASE-NOTES-0.4.2.md](RELEASE-NOTES-0.4.2.md)，本次实际检查见 [VALIDATION-0.4.2.md](VALIDATION-0.4.2.md)。本次文档同步没有重新登录或向外部 AI 发送消息，静态 / 模拟检查不代表四家网站全组合端到端验收。
+See [KNOWN-ISSUES.md](KNOWN-ISSUES.md), [CHANGELOG.md](CHANGELOG.md), [RELEASE-NOTES-0.5.0.md](RELEASE-NOTES-0.5.0.md), and [VALIDATION-0.5.0.md](VALIDATION-0.5.0.md) for details.
 
-## 历史桌面版说明（Electron）
+## Legacy Desktop Build (Electron) & Offline Checks
 
-仓库根目录仍保留早期 Electron 桌面版源码（`main.js` / `index.html`）。由于 Google 限制在内嵌浏览器（WebView / Electron）中执行账号登录，桌面版在全新环境中无法可靠登录 Gemini，现已切换为浏览器扩展方案为主线。
+Early Electron desktop files (`main.js` / `index.html`) remain in the repository root for historical reference, but Google blocks sign-in inside embedded Electron/WebView contexts; the browser extension in `extension/` is the active mainline. `npm start` and `npm run build:portable` target only the legacy desktop app and do not package `extension/`.
 
-`npm start` 启动旧桌面版，`npm run build:portable` 不会打包 `extension/`。根目录旧测试也属于桌面版，不是扩展验收依据。扩展使用原生 JavaScript / CSS / HTML，可直接加载，无需构建；`panel.js` 管理双栏与合并，`content-script.js` 适配提取与填入，`export.js` / `export.css` 渲染预览及 PNG，PDF 使用浏览器打印「另存为 PDF」。
+The extension uses plain HTML/CSS/JS with no build step. If Node.js is installed, you can run offline configuration and simulated logic checks without `npm install` or external accounts:
 
-有 Node.js 时可运行 `node scripts/verify-extension.cjs` 做离线配置与模拟逻辑检查，不需要 `npm install`，不会操作外部账号。真实页面适配仍需在浏览器用无害测试对话验证。
+```bash
+node scripts/verify-extension.cjs
+```
 
-## 致谢与许可
+## Credits & License
 
-早期桌面版基于 [mananmaroo/ai-bridge](https://github.com/mananmaroo/ai-bridge) 改造，保留原作者的 [MIT 许可证和版权声明](LICENSE)。浏览器并排方案的调研参考过 [Panelize](https://github.com/Manho/Panelize)。本项目与各 AI 服务提供商无官方关联。
+The legacy desktop prototype was adapted from [mananmaroo/ai-bridge](https://github.com/mananmaroo/ai-bridge) and retains the original [MIT License](LICENSE). Research on browser split-pane embedding referenced [Panelize](https://github.com/Manho/Panelize). This project is not affiliated with OpenAI, Google, ByteDance, or DeepSeek.

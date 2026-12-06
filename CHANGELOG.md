@@ -1,5 +1,19 @@
 ﻿# 更新日志
 
+## 0.5.0 - 2026-12-06
+
+### 新增：中英文完整双语支持（非中文系统默认英语）
+
+- **默认语言与三段式开关**：新增 `extension/i18n.js`；非中文浏览器/系统（非 `zh*`）默认显示英文，仅中文系统自动匹配简体中文。顶栏右侧升级为可点击展开的 **「设置与说明」** 浮层，内置三段式胶囊切换按钮 **`跟随系统 | 中文 | EN`**（英文下 **`Auto | 中文 | EN`**）；导出预览页顶栏同步提供该开关，并通过 `chrome.storage.local` 实时联动。
+- **Chrome 扩展元数据原生本地化**：`manifest.json` 设 `"default_locale": "en"` 并改用 `__MSG_*__` 占位符，补充 `_locales/en`、`_locales/zh_CN` 与 `_locales/zh_TW`（繁中系统单独兜底，避免回退为英文）。
+- **左右互传引导语与角色标签双语化**：
+  - 英文模式下，单条引导语、完整对话引导语、`---TRANSCRIPT---` 分隔头、角色标签（`User:` / `Assistant:`）、超长裁剪提示及平台名（`Doubao`）全部切换为英文；中文模式下对应全部简体中文。
+  - `panel.js` 转发去重逻辑（`stripRelayPrefixes` / `extractExtraUserText`）同时兼容中英文两套引导语与 `Show more / Show less`，中途切换语言后导出也能识别重复转发。
+- **导出预览页与 PNG 长图 Canvas 全量双语 + 英文按词折行**：
+  - 预览卡片、筛选胶囊、Canvas 内绘制文字、引号风格（中文 `「…」` / 英文 `"…"`）、底部水印、默认标题、默认文件名和复制提示语全部随语言切换；
+  - 优化 Canvas `wrapLines`，英文按单词边界折行（超长 URL 等单 token 自动回退按字符折行），中文保持按字折行，并区分英文/中文优先字体栈。
+- **双语仓库文档与离线校验**：仓库新增英文主 [README.md](README.md) 与中文 [README.zh-CN.md](README.zh-CN.md) 顶部互链，同步版本至 `0.5.0`；[scripts/verify-extension.cjs](scripts/verify-extension.cjs) 扩展至 14 组离线检查，覆盖 `_locales`、默认英文判断、双语互传提示、双语折叠与英文词换行。本次未重做真实网站全组合端到端测试，边界见 [KNOWN-ISSUES.md](KNOWN-ISSUES.md) 与 [VALIDATION-0.5.0.md](VALIDATION-0.5.0.md)。
+
 ## 0.4.2 - 2026-12-06
 
 ### 功能

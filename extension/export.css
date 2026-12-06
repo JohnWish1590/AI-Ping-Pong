@@ -600,6 +600,24 @@ body[data-card-theme="dark"] .capture-banner {
   color: #fca5a5;
 }
 
+@media (max-width: 1120px) {
+  .tb-title {
+    display: none;
+  }
+}
+
+@media (max-width: 920px) {
+  .toolbar {
+    height: auto;
+    padding: 8px 12px;
+    flex-wrap: wrap;
+  }
+
+  .tb-right {
+    flex-wrap: wrap;
+  }
+}
+
 @media print {
   @page {
     size: A4;

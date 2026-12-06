@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "AI Ping Pong"
+  },
+  "extDescription": {
+    "message": "Use ChatGPT, Gemini, Doubao, and DeepSeek side by side in one tab, relay single replies or full transcripts, and export roundtables."
+  },
+  "actionTitle": {
+    "message": "Open AI Ping Pong Split Workspace"
+  },
+  "commandDescription": {
+    "message": "Open or switch to the AI Ping Pong tab"
+  }
+}
