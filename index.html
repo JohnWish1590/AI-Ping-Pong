@@ -96,7 +96,7 @@ function toast(m){ const t=document.getElementById("toast"); t.textContent=m; t.
 function getView(side,id){
   if(views[side][id]) return views[side][id];
   const w=document.createElement("webview");
-  if(id==="gemini") w.setAttribute("useragent", navigator.userAgent.replace(/\sAI乒乓球\/[^\s]+/, "").replace(/\sElectron\/[^\s]+/, ""));
+  w.setAttribute("useragent", navigator.userAgent.replace(/\sAI乒乓球\/[^\s]+/, "").replace(/\sElectron\/[^\s]+/, ""));
   w.setAttribute("partition","persist:"+id);
   w.setAttribute("allowpopups","");
   w.src=PLATFORMS[id].url;

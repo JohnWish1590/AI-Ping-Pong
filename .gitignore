@@ -3,3 +3,4 @@ dist/
 user-data/
 *.log
 share-test-log.txt
+extension/_metadata/

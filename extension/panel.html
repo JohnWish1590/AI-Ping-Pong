@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI 乒乓球</title>
+  <link rel="icon" type="image/png" href="icons/icon-32.png">
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="zone-left">
+      <div class="brand">
+        <img src="icons/icon.svg" alt="AI 乒乓球" class="brand-icon">
+        <span class="brand-title">AI 乒乓球</span>
+      </div>
+
+      <button id="sidebarL" class="icon-btn" type="button" title="展开/收起左侧边栏">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <rect x="2" y="2.5" width="12" height="11" rx="2" stroke="currentColor" stroke-width="1.35"/>
+          <path d="M6 2.5v11" stroke="currentColor" stroke-width="1.35"/>
+        </svg>
+      </button>
+
+      <div class="model-select-wrap">
+        <span class="model-dot" id="dotL"></span>
+        <select class="model-select" id="selectL" aria-label="左侧模型"></select>
+        <svg class="model-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M4.5 6.5L8 10l3.5-3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+
+      <div class="mini-tools">
+        <button id="reloadL" class="icon-btn" type="button" title="刷新左侧">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M13.2 8A5.2 5.2 0 1 1 11.7 4.3M13.2 2.5v2.6h-2.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+        <button id="openL" class="icon-btn" type="button" title="在新标签页打开左侧（用于登录或单独查看）">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M6.5 3.5H4a1.5 1.5 0 0 0-1.5 1.5v7A1.5 1.5 0 0 0 4 13.5h7a1.5 1.5 0 0 0 1.5-1.5V9.5M9.5 2.5h4v4M13.2 2.8L7.5 8.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="zone-center">
+      <div class="seg-group" role="group" aria-label="发往左侧">
+        <button id="btnShareRL" class="action-btn dir-l" type="button" title="把右侧最后一条回答填入左侧输入框（不自动发送）">
+          <span class="arrow">←</span><span>单条</span>
+        </button>
+        <button id="btnFullRL" class="action-btn dir-l" type="button" title="把右侧完整对话填入左侧输入框（不自动发送）">
+          <span class="arrow">←</span><span>完整</span>
+        </button>
+      </div>
+
+      <span class="center-sep" aria-hidden="true"></span>
+
+      <div class="seg-group" role="group" aria-label="发往右侧">
+        <button id="btnShareLR" class="action-btn dir-r" type="button" title="把左侧最后一条回答填入右侧输入框（不自动发送）">
+          <span>单条</span><span class="arrow">→</span>
+        </button>
+        <button id="btnFullLR" class="action-btn dir-r" type="button" title="把左侧完整对话填入右侧输入框（不自动发送）">
+          <span>完整</span><span class="arrow">→</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="zone-right">
+      <button id="sidebarR" class="icon-btn" type="button" title="展开/收起右侧边栏">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <rect x="2" y="2.5" width="12" height="11" rx="2" stroke="currentColor" stroke-width="1.35"/>
+          <path d="M6 2.5v11" stroke="currentColor" stroke-width="1.35"/>
+        </svg>
+      </button>
+
+      <div class="model-select-wrap">
+        <span class="model-dot" id="dotR"></span>
+        <select class="model-select" id="selectR" aria-label="右侧模型"></select>
+        <svg class="model-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M4.5 6.5L8 10l3.5-3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+
+      <div class="mini-tools">
+        <button id="reloadR" class="icon-btn" type="button" title="刷新右侧">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M13.2 8A5.2 5.2 0 1 1 11.7 4.3M13.2 2.5v2.6h-2.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+        <button id="openR" class="icon-btn" type="button" title="在新标签页打开右侧（用于登录或单独查看）">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M6.5 3.5H4a1.5 1.5 0 0 0-1.5 1.5v7A1.5 1.5 0 0 0 4 13.5h7a1.5 1.5 0 0 0 1.5-1.5V9.5M9.5 2.5h4v4M13.2 2.8L7.5 8.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="zoom-group" role="group" aria-label="页面字号缩放">
+        <button type="button" class="zoom-btn zoom-sm" data-scale="0.78" title="小号字（78%，同屏内容最多）">A</button>
+        <button type="button" class="zoom-btn zoom-md" data-scale="0.88" title="中号字（88%，分屏推荐）">A</button>
+        <button type="button" class="zoom-btn zoom-lg" data-scale="1" title="大号字（100%，原始大小）">A</button>
+      </div>
+
+      <button id="btnExport" class="export-btn" type="button" title="合并导出圆桌讨论实录（长图 PNG / PDF）">
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M8 2.2v7.6M5 5.2L8 2.2l3 3M3 10.5v2A1.5 1.5 0 0 0 4.5 14h7a1.5 1.5 0 0 0 1.5-1.5v-2" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>导出</span>
+      </button>
+
+      <div class="help-wrap">
+        <button class="icon-btn" type="button" aria-label="使用说明">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.35"/>
+            <path d="M6.5 6.3a1.6 1.6 0 1 1 2.4 1.4c-.5.3-.9.7-.9 1.3v.3M8 11.5h.01" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+          </svg>
+        </button>
+        <div class="help-popover">
+          <div class="help-head">
+            <b>使用提示</b>
+            <span class="help-ver" id="extVersion">v0.4.2</span>
+          </div>
+          • <b>← 单条 / ← 完整</b>：把右侧内容填入左侧输入框。<br>
+          • <b>单条 → / 完整 →</b>：把左侧内容填入右侧输入框。<br>
+          • 只填入目标输入框，<b>不会自动发送</b>；对面已有草稿时自动保护不覆盖。<br>
+          • 拖动中间分隔线可调左右比例，双击恢复 50/50。
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="panes" id="panes">
+    <section class="pane" id="paneL">
+      <div class="slot" id="slotL"></div>
+    </section>
+
+    <div class="splitter" id="splitter" title="拖动调整左右宽度，双击恢复 50/50"></div>
+
+    <section class="pane" id="paneR">
+      <div class="slot" id="slotR"></div>
+    </section>
+  </main>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script src="panel.js"></script>
+</body>
+</html>
