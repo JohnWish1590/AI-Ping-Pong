@@ -20,7 +20,6 @@
 
   const STORAGE_KEY = "aiPingPongSelection";
   const SCALE_KEY = "aiPingPongScale";
-  const EXPORT_DRAFT_KEY = "aiPingPongExportDraft";
   const LANG_KEY = I18N.LANG_STORAGE_KEY;
   const ALLOWED_SCALES = [0.78, 0.88, 1];
   const selected = { left: "chatgpt", right: "gemini" };
@@ -30,7 +29,39 @@
   const frames = { left: {}, right: {} };
   const relayHistory = [];
   const pending = new Map();
-  let reqSeq = 0;
+  let paneVersion = 0;
+  const paneOrigins = new WeakMap();
+  const trustedOrigin = (id, origin) => origin === new URL(PLATFORMS[id].url).origin ||
+    (id === "chatgpt" && origin === "https://chat.openai.com") ||
+    (id === "doubao" && origin === "https://doubao.com");
+
+  function syncPane(frame) {
+    const active = frame.classList.contains("is-active");
+    frame.contentWindow?.postMessage({
+      source: "ai-ping-pong-host", action: "ACTIVE", platform: frame.dataset.platform,
+      active, version: paneVersion
+    }, paneOrigins.get(frame) || new URL(frame.src).origin);
+  }
+
+  function invalidatePanes() {
+    paneVersion++;
+    for (const slot of Object.values(frames)) {
+      for (const frame of Object.values(slot)) syncPane(frame);
+    }
+  }
+
+  function pruneHistory() {
+    const cutoff = Date.now() - 3600000;
+    let budget = 480000;
+    for (let i = relayHistory.length - 1; i >= 0; i--) {
+      const rec = relayHistory[i];
+      budget -= rec.payload.length;
+      if (budget < 0 || rec.ts < cutoff || relayHistory.length - i > 24) {
+        relayHistory.splice(0, i + 1);
+        break;
+      }
+    }
+  }
   let toastTimer = null;
 
   function tr(key, params) {
@@ -48,14 +79,73 @@
     return tr(side === "left" ? "sideLeft" : "sideRight");
   }
 
-  function refreshSelectLabels() {
-    for (const selectId of ["selectL", "selectR"]) {
-      const select = document.getElementById(selectId);
-      if (!select) continue;
-      for (const opt of Array.from(select.options)) {
-        opt.textContent = platformLabel(opt.value);
-      }
+  function updatePicker(side) {
+    const suffix = side === "left" ? "L" : "R";
+    const id = selected[side];
+    const trigger = document.getElementById("select" + suffix);
+    trigger.querySelector("img").src = "icons/" + id + ".svg";
+    trigger.querySelector("span").textContent = platformLabel(id);
+    trigger.setAttribute("aria-label", tr(side === "left" ? "selectLeftAria" : "selectRightAria") + " · " + platformLabel(id));
+    for (const option of document.getElementById("models" + suffix).children) {
+      option.setAttribute("aria-selected", String(option.value === id));
+      option.querySelector("span").textContent = platformLabel(option.value);
     }
+  }
+
+  function initPicker(side, suffix) {
+    const trigger = document.getElementById("select" + suffix);
+    const menu = document.getElementById("models" + suffix);
+    const wrap = trigger.parentElement;
+    const options = Object.keys(PLATFORMS).map(id => {
+      const option = document.getElementById("modelOption").content.firstElementChild.cloneNode(true);
+      option.value = id;
+      option.querySelector("img").src = "icons/" + id + ".svg";
+      option.addEventListener("click", () => {
+        if (selected[side] !== id) switchPlatform(side, id);
+        close(true);
+      });
+      menu.append(option);
+      return option;
+    });
+
+    function close(restoreFocus = false) {
+      if (menu.hidden) return;
+      menu.hidden = true;
+      trigger.setAttribute("aria-expanded", "false");
+      if (restoreFocus) trigger.focus();
+    }
+    function openAt(index) {
+      trigger.setAttribute("aria-expanded", "true");
+      menu.hidden = false;
+      options[index].focus();
+    }
+    const current = () => options.findIndex(option => option.value === selected[side]);
+    trigger.addEventListener("click", () => menu.hidden ? openAt(current()) : close(true));
+    wrap.addEventListener("keydown", e => {
+      if (e.key === "Escape" && !menu.hidden) {
+        e.preventDefault();
+        close(true);
+        return;
+      }
+      if (e.key === "Tab") {
+        close(true);
+        return;
+      }
+      const index = options.indexOf(e.target);
+      const n = options.length;
+      let next;
+      if (e.key === "Home") next = 0;
+      else if (e.key === "End") next = n - 1;
+      else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        next = index < 0 ? current() : (index + (e.key === "ArrowDown" ? 1 : -1) + n) % n;
+      } else return;
+      e.preventDefault();
+      openAt(next);
+    });
+    const dismiss = e => { if (!wrap.contains(e.target)) close(); };
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    window.addEventListener("blur", () => close());
   }
 
   function applyLanguage(pref, persist = false) {
@@ -64,7 +154,9 @@
     if (typeof document !== "undefined") {
       document.title = tr("panelDocTitle");
       I18N.applyDomTranslations(currentLang, document);
-      refreshSelectLabels();
+      updatePicker("left");
+      updatePicker("right");
+      updateActionTitles();
       document.querySelectorAll(".lang-btn").forEach((btn) => {
         btn.classList.toggle("active", btn.dataset.langPref === langPref);
       });
@@ -134,6 +226,7 @@
     document.querySelectorAll(".zoom-btn").forEach((btn) => {
       const btnScale = Number(btn.dataset.scale);
       btn.classList.toggle("active", btnScale === scale);
+      btn.setAttribute("aria-pressed", String(btnScale === scale));
     });
     if (persist) {
       try {
@@ -142,19 +235,13 @@
     }
   }
 
-  function updateDot(side, id) {
-    const dot = document.getElementById(side === "left" ? "dotL" : "dotR");
-    if (dot && PLATFORMS[id]) {
-      dot.style.background = PLATFORMS[id].color;
-      dot.style.boxShadow = `0 0 6px ${PLATFORMS[id].color}88`;
-    }
-  }
-
   function getFrame(side, id) {
     if (frames[side][id]) return frames[side][id];
     const iframe = document.createElement("iframe");
     iframe.src = PLATFORMS[id].url;
-    iframe.setAttribute("allow", "clipboard-read; clipboard-write; microphone");
+    iframe.addEventListener("load", () => {
+      if (iframe.classList.contains("is-active")) invalidatePanes();
+    });
     iframe.dataset.side = side;
     iframe.dataset.platform = id;
     frames[side][id] = iframe;
@@ -164,7 +251,8 @@
   function switchPlatform(side, id, persist = true) {
     if (!PLATFORMS[id]) return;
     selected[side] = id;
-    updateDot(side, id);
+    updatePicker(side);
+    document.getElementById(side === "left" ? "paneL" : "paneR").style.setProperty("--tone", PLATFORMS[id].color);
     const slot = document.getElementById(side === "left" ? "slotL" : "slotR");
     const frame = getFrame(side, id);
     if (frame.parentElement !== slot) {
@@ -175,20 +263,32 @@
       child.classList.toggle("is-active", isActive);
       child.classList.toggle("is-hidden", !isActive);
     }
+    invalidatePanes();
+    updateActionTitles();
     if (persist) saveSelection();
   }
 
-  function reloadPane(side) {
+  async function navigatePane(side, external) {
     const id = selected[side];
     const frame = frames[side][id];
-    if (!frame) return;
-    frame.src = PLATFORMS[id].url;
+    const version = paneVersion;
+    let info;
+    try { info = await sendFrameRequest(frame, { action: "PING", platform: id }, 1600); } catch (_) {}
+    if (version !== paneVersion) return;
+    let url;
+    try {
+      const current = new URL(info.url);
+      if (trustedOrigin(id, current.origin) && !current.username && !current.password) url = current.href;
+    } catch (_) {}
+    if (external) {
+      chrome.tabs.create({ url: url || PLATFORMS[id].url });
+      return;
+    }
+    if (info?.draft) return showToast(tr("toastDraftBlocked", { side: sideLabel(side), platform: platformLabel(id) }), "warn");
+    if (!url && !confirm(tr("reloadHome"))) return;
+    invalidatePanes();
+    frame.src = url || PLATFORMS[id].url;
     showToast(tr("toastRefreshing", { platform: platformLabel(id) }));
-  }
-
-  function openInNewTab(side) {
-    const id = selected[side];
-    chrome.tabs.create({ url: PLATFORMS[id].url });
   }
 
   async function togglePaneSidebar(side) {
@@ -215,14 +315,15 @@
         reject(new Error("FRAME_NOT_READY"));
         return;
       }
-      const reqId = "req_" + (++reqSeq);
+      const reqId = crypto.randomUUID();
+      const origin = paneOrigins.get(iframe) || new URL(iframe.src).origin;
       const timer = setTimeout(() => {
         pending.delete(reqId);
         reject(new Error("TIMEOUT"));
       }, timeoutMs);
 
       pending.set(reqId, {
-        sourceWindow: iframe.contentWindow,
+        sourceWindow: iframe.contentWindow, origin, platform: payload.platform,
         resolve: (res) => {
           clearTimeout(timer);
           resolve(res);
@@ -240,7 +341,7 @@
             reqId,
             ...payload
           },
-          "*"
+          origin
         );
       } catch (err) {
         clearTimeout(timer);
@@ -254,15 +355,42 @@
     const msg = event.data;
     if (!msg || msg.source !== "ai-ping-pong-frame") return;
 
+    if (msg.type === "READY") {
+      for (const slot of Object.values(frames)) {
+        const frame = slot[msg.platform];
+        if (frame?.contentWindow === event.source && trustedOrigin(msg.platform, event.origin)) {
+          paneOrigins.set(frame, event.origin);
+          syncPane(frame);
+          return;
+        }
+      }
+    }
     if (msg.reqId && pending.has(msg.reqId)) {
       const entry = pending.get(msg.reqId);
-      if (entry.sourceWindow !== event.source) return;
+      if (entry.sourceWindow !== event.source || entry.origin !== event.origin || entry.platform !== msg.platform) return;
       pending.delete(msg.reqId);
       entry.resolve(msg.result);
     }
   });
 
+  function prepareFull(result, side, platform, lang) {
+    pruneHistory();
+    const previous = relayHistory.filter((r) => r.dstSide === side && r.dstPlatform === platform);
+    let count = 0;
+    const shorter = result.records.map((item) => {
+      if (item.role !== "user") return item.heading + item.text;
+      const matched = previous.findLast((r) => item.text.includes(r.payload));
+      if (!matched) return item.heading + item.text;
+      count++;
+      const note = lang === "zh" ? "［已转发的内容略］" : "[Earlier relay omitted]";
+      return item.heading + item.text.replace(matched.payload, () => note);
+    }).join("\n\n");
+    return count && confirm(tr("shorten", { count })) ? shorter : result.text;
+  }
+
   async function share(reverse, full = false) {
+    const version = paneVersion;
+    const lang = currentLang;
     const srcSide = reverse ? "right" : "left";
     const dstSide = reverse ? "left" : "right";
     const srcId = selected[srcSide];
@@ -299,18 +427,18 @@
     try {
       let extractRes;
       try {
-        extractRes = await sendFrameRequest(
-          srcFrame,
-          {
-            action: "EXTRACT",
-            platform: srcId,
-            full,
-            lang: currentLang
-          },
-          15000
-        );
+        const [source, target] = await Promise.all([
+          sendFrameRequest(srcFrame, { action: "EXTRACT", platform: srcId, full, lang }),
+          sendFrameRequest(dstFrame, { action: "PING", platform: dstId }, 4500)
+            .catch(() => { throw new Error("TARGET_TIMEOUT"); })
+        ]);
+        extractRes = source;
+        extractRes.targetKey = target.key;
       } catch (err) {
         clearSlowTimer();
+        if (err.message === "TARGET_TIMEOUT") {
+          return showToast(tr("toastDstTimeout", { side: dstSideLabel, sideCap: dstSideCap, platform: dstPlat }), "warn");
+        }
         if (err.message === "TIMEOUT") {
           showToast(
             tr("toastSrcTimeout", { side: srcSideLabel, sideCap: srcSideCap, platform: srcPlat }),
@@ -334,7 +462,11 @@
         return;
       }
 
-      const text = (extractRes.text || "").trim();
+      clearSlowTimer();
+      if (version !== paneVersion) return showToast(tr("changedPane"), "warn");
+      if (extractRes.pending) return showToast(tr("waitReply"), "warn");
+      if (extractRes.trimmed && !confirm(tr("trimNotice"))) return;
+      const text = full && extractRes.text ? prepareFull(extractRes, srcSide, srcId, lang) : extractRes.text;
       if (!text) {
         clearSlowTimer();
         const diag = extractRes.debug ? ` [${extractRes.debug}]` : "";
@@ -351,6 +483,11 @@
 
       let insertRes;
       try {
+        const check = await sendFrameRequest(srcFrame, { action: "PING", platform: srcId }, 3000);
+        if (version !== paneVersion || check.key !== extractRes.key || !extractRes.targetKey) {
+          return showToast(tr("changedPane"), "warn");
+        }
+        slowTimer = setTimeout(() => showToast(tr("writing")), 400);
         insertRes = await sendFrameRequest(
           dstFrame,
           {
@@ -358,7 +495,7 @@
             platform: dstId,
             text,
             full,
-            lang: currentLang
+            lang, version, key: extractRes.targetKey, expires: Date.now() + 4000
           },
           15000
         );
@@ -376,7 +513,7 @@
 
       clearSlowTimer();
       const status = insertRes && insertRes.ok ? insertRes.status : "FAILED";
-      if (status === "OK") {
+      if (status === "OK" && insertRes.actual) {
         relayHistory.push({
           ts: Date.now(),
           srcSide,
@@ -384,9 +521,16 @@
           dstSide,
           dstPlatform: dstId,
           full,
-          text,
-          norm: normalizeText(text)
+          payload: insertRes.actual
         });
+        pruneHistory();
+        if (version === paneVersion && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          dstFrame.closest(".pane").animate(
+            [{ outline: "3px solid var(--arrow)", outlineOffset: "-3px" },
+             { outline: "3px solid transparent", outlineOffset: "-3px" }],
+            { duration: 650 }
+          );
+        }
         showToast(
           tr("toastInsertedOk", {
             srcSide: srcSideLabel,
@@ -396,6 +540,8 @@
           }),
           "ok"
         );
+      } else if (status === "STALE" || status === "CHECK" || status === "LIMIT") {
+        showToast(tr({ STALE: "changedPane", CHECK: "checkDraft", LIMIT: "tooLong" }[status]), "warn");
       } else if (status === "DRAFT") {
         showToast(tr("toastDraftBlocked", { side: dstSideLabel, platform: dstPlat }), "warn");
       } else if (status === "NOINPUT") {
@@ -415,11 +561,8 @@
     }
   }
 
-  function normalizeText(str) {
-    return String(str || "")
-      .replace(/\s+/g, "")
-      .replace(/[，。！？、；：“”‘’（）()【】\[\].,!?:;"'`\-—…·•*#]/g, "")
-      .toLowerCase();
+  function relayText(text) {
+    return (text || "").replace(/\r\n?/g, "\n").replace(/\n+/g, "\n").trim();
   }
 
   function makeSnippet(text, maxLen = 28) {
@@ -439,37 +582,19 @@
       "Below is a conversation transcript between a user and another AI assistant (most recent part). Please continue the discussion or add your perspective from here without starting over:",
       "You are taking over an in-progress conversation from another AI assistant whose usage limit was reached. Below is the transcript (most recent part). Continue the work from where it left off — do not restart or re-explain."
     ];
-    for (const marker of transcriptMarkers) {
-      const idx = raw.indexOf(marker);
-      if (idx !== -1) {
-        hadRelayPrefix = true;
-        isTranscriptForward = true;
-        userPrefixBeforeTranscript = raw.slice(0, idx).trim();
-        raw = raw.slice(idx + marker.length).trim();
-        raw = raw.replace(/^---(对话记录|TRANSCRIPT)---\s*/i, "").trim();
-        break;
-      }
+    const matches = transcriptMarkers.map(marker => ({
+      start: raw.indexOf(marker), length: marker.length, full: true
+    }));
+    const single = raw.match(/请只针对以下这条最近的回答继续讨论，不要引入更早上下文：|Please continue the discussion based only on the latest reply below,\s*without pulling in earlier context:/i);
+    if (single) matches.push({ start: single.index, length: single[0].length, full: false });
+    const first = matches.filter(m => m.start >= 0).sort((a,b) => a.start - b.start)[0];
+    if (first) {
+      hadRelayPrefix = true;
+      isTranscriptForward = first.full;
+      userPrefixBeforeTranscript = raw.slice(0, first.start).trim();
+      raw = raw.slice(first.start + first.length).trim();
+      if (first.full) raw = raw.replace(/^---(对话记录|TRANSCRIPT)---\s*/i, "").trim();
     }
-
-    const singlePrefixPatterns = [
-      /请只针对以下这条最近的回答继续讨论，不要引入更早上下文：\s*/,
-      /Please continue the discussion based only on the latest reply below,\s*without pulling in earlier context:\s*/i
-    ];
-    for (const singlePrefixRe of singlePrefixPatterns) {
-      const m = raw.match(singlePrefixRe);
-      if (m) {
-        hadRelayPrefix = true;
-        const before = raw.slice(0, m.index).trim();
-        const after = raw.slice(m.index + m[0].length).trim();
-        if (before && !userPrefixBeforeTranscript) {
-          userPrefixBeforeTranscript = before;
-        }
-        raw = after;
-        break;
-      }
-    }
-
-    raw = raw.replace(/^(Gemini|ChatGPT|豆包|Doubao|DeepSeek)\s*(说|said)\s*[:：]?\s*\n+/i, "").trim();
     return {
       body: raw,
       hadRelayPrefix,
@@ -478,71 +603,31 @@
     };
   }
 
-  function textsOverlapSignificantly(userNorm, aiNorm) {
-    if (!userNorm || !aiNorm) return false;
-    if (userNorm.length < 18 || aiNorm.length < 18) return false;
-
-    // Direct containment (handles collapsed "显示更多" user bubbles where userNorm is a slice of aiNorm)
-    if (userNorm.length >= 24 && aiNorm.includes(userNorm)) return true;
-    if (aiNorm.length >= 24 && userNorm.includes(aiNorm)) return true;
-
-    // Sample head, middle, and tail windows from userNorm to see if they appear inside aiNorm
-    const win = Math.min(36, Math.floor(userNorm.length * 0.6));
-    if (win >= 18) {
-      const samples = [
-        userNorm.slice(0, win),
-        userNorm.slice(Math.floor(userNorm.length / 2 - win / 2), Math.floor(userNorm.length / 2 + win / 2)),
-        userNorm.slice(-win)
-      ];
-      const hits = samples.filter((s) => s.length >= 18 && aiNorm.includes(s)).length;
-      if (hits >= 1) return true;
-    }
-
-    // Reverse: check if head or tail of aiNorm appears inside userNorm
-    const aiWin = Math.min(36, Math.floor(aiNorm.length * 0.6));
-    if (aiWin >= 18) {
-      if (userNorm.includes(aiNorm.slice(0, aiWin)) || userNorm.includes(aiNorm.slice(-aiWin))) {
-        return true;
-      }
-    }
-
-    return false;
-  }
-
-  function extractExtraUserText(body, matchedAiText, userPrefixBefore) {
-    if (userPrefixBefore && userPrefixBefore.length >= 2) {
-      return userPrefixBefore;
-    }
-    const cleanBody = String(body || "").trim();
-    const cleanAi = String(matchedAiText || "").trim();
-    if (!cleanBody) return "";
-
-    // If body starts or ends with a substantial slice of cleanAi, check what remains
-    const headProbe = cleanAi.slice(0, Math.min(24, cleanAi.length)).trim();
-    const tailProbe = cleanAi.slice(-Math.min(24, cleanAi.length)).trim();
-
-    let remainder = cleanBody;
-    if (headProbe.length >= 10) {
-      const idx = remainder.indexOf(headProbe);
-      if (idx > 6) {
-        const before = remainder.slice(0, idx).trim();
-        if (before.length >= 4 && !/^(转发|引用|回复|看看|forward|forwarded|quote|reply|see)[:：]?$/i.test(before)) {
-          return before;
+  // Only remove an exact, identifiable transfer. An uncertain match stays visible.
+  function matchRelay(stripped, streams, dest) {
+    if (!stripped.hadRelayPrefix) return null;
+    const body = relayText(stripped.body);
+    const candidates = [];
+    for (const stream of streams) {
+      if (stream === dest) continue;
+      const zh = /^(用户|AI)：/.test(body);
+      let transcript = "";
+      for (const m of stream.msgs) {
+        const text = relayText(m.original);
+        if (stripped.isTranscriptForward) {
+          const label = m.role === "user" ? (zh ? "用户：" : "User:") : (zh ? "AI：" : "Assistant:");
+          transcript += (transcript ? "\n" : "") + label + "\n" + text;
+        }
+        if (!text || m.role !== "assistant") continue;
+        const candidate = stripped.isTranscriptForward && body !== text ? transcript : text;
+        if (body.startsWith(candidate)) {
+          candidates.push({ m, length: candidate.length, extra: body.slice(candidate.length).trim() });
         }
       }
     }
-    if (tailProbe.length >= 10) {
-      const idx = remainder.lastIndexOf(tailProbe);
-      if (idx !== -1) {
-        const after = remainder.slice(idx + tailProbe.length).trim();
-        const cleanedAfter = after.replace(/^(显示更多|收起|展开|Show more|Show less|\.{2,}|…+)\s*/gi, "").trim();
-        if (cleanedAfter.length >= 6) {
-          return cleanedAfter;
-        }
-      }
-    }
-
-    return "";
+    candidates.sort((a, b) => b.length - a.length);
+    if (!candidates.length || candidates[1]?.length === candidates[0].length) return null;
+    return candidates[0];
   }
 
   function buildRoundtableExport(streams, captureSummary = []) {
@@ -551,8 +636,8 @@
     const seenStreamKeys = new Set();
     for (const s of streams) {
       if (!s || !Array.isArray(s.messages) || s.messages.length === 0) continue;
-      const sig = `${s.platform}::${s.url || ""}::${normalizeText(s.messages[0].text).slice(0, 40)}::${s.messages.length}`;
-      if (seenStreamKeys.has(sig)) continue;
+      const sig = JSON.stringify([s.platform, s.url, s.messages.map(m => [m.role, m.text, m.blocks, m.images])]);
+      if (s.url && seenStreamKeys.has(sig)) continue;
       seenStreamKeys.add(sig);
       uniqueStreams.push(s);
     }
@@ -561,7 +646,6 @@
 
     // Assign stable IDs to all raw messages
     let idSeq = 0;
-    const allAssistants = [];
     const preparedStreams = uniqueStreams.map((stream, sIdx) => {
       const msgs = stream.messages.map((m, mIdx) => {
         const node = {
@@ -577,13 +661,11 @@
           blocks: Array.isArray(m.blocks) && m.blocks.length ? m.blocks : [{ type: "text", text: m.text }],
           images: Array.isArray(m.images) ? m.images : [],
           timestamp: typeof m.timestamp === "number" && m.timestamp > 0 ? m.timestamp : null,
-          norm: normalizeText(m.text),
+          original: m.text,
+          timeSource: m.timeSource || "unknown",
           replyTo: null,
           folded: false
         };
-        if (node.role === "assistant") {
-          allAssistants.push(node);
-        }
         return node;
       });
       return { ...stream, streamIdx: sIdx, msgs };
@@ -596,49 +678,10 @@
         if (uNode.role !== "user") continue;
 
         const stripped = stripRelayPrefixes(uNode.text);
-        const bodyNorm = normalizeText(stripped.body);
-        const otherAssistants = allAssistants.filter((a) => a.streamIdx !== stream.streamIdx);
-
-        let matched = null;
-        // Prefer matching from most recent assistant message backward
-        for (let k = otherAssistants.length - 1; k >= 0; k--) {
-          const cand = otherAssistants[k];
-          if (textsOverlapSignificantly(bodyNorm, cand.norm)) {
-            matched = cand;
-            break;
-          }
-        }
-
-        // Fallback via relayHistory if collapsed text was very short
-        if (!matched && stripped.hadRelayPrefix) {
-          for (let r = relayHistory.length - 1; r >= 0; r--) {
-            const rec = relayHistory[r];
-            if (rec.dstPlatform === stream.platform && rec.srcPlatform !== stream.platform) {
-              const cand = otherAssistants.find(
-                (a) => a.platform === rec.srcPlatform && textsOverlapSignificantly(rec.norm, a.norm)
-              );
-              if (cand) {
-                matched = cand;
-                break;
-              }
-            }
-          }
-        }
-
-        if (!matched) {
-          // Even if not matched to another open pane, strip our ugly prompt prefix cleanly
-          if (stripped.hadRelayPrefix && stripped.body) {
-            uNode.text = stripped.userPrefixBeforeTranscript
-              ? `${stripped.userPrefixBeforeTranscript}\n\n${stripped.body}`
-              : stripped.body;
-            uNode.blocks = [{ type: "text", text: uNode.text }];
-          }
-          continue;
-        }
-
-        const extra = stripped.isTranscriptForward
-          ? stripped.userPrefixBeforeTranscript
-          : extractExtraUserText(stripped.body, matched.text, stripped.userPrefixBeforeTranscript);
+        const match = matchRelay(stripped, preparedStreams, stream);
+        if (!match) continue;
+        const matched = match.m;
+        const extra = [stripped.userPrefixBeforeTranscript, match.extra].filter(Boolean).join("\n\n");
 
         const replyInfo = {
           targetId: matched.id,
@@ -649,17 +692,10 @@
         };
 
         const nextNode = stream.msgs[i + 1];
-        if (!extra && nextNode && nextNode.role === "assistant") {
+        if (!extra && !uNode.images.length && nextNode && nextNode.role === "assistant") {
           // Pure forward: fold this duplicate user bubble into a light reply badge on the responding AI card
           uNode.folded = true;
           nextNode.replyTo = replyInfo;
-          if (!nextNode.timestamp && uNode.timestamp) {
-            nextNode.timestamp = uNode.timestamp + 1;
-          }
-          // Preserve any user-attached images if present
-          if (uNode.images.length && !nextNode.images.length) {
-            nextNode.images = uNode.images;
-          }
         } else {
           // User added their own follow-up question: keep only the follow-up + attach reply badge
           if (extra) {
@@ -670,7 +706,7 @@
             });
             uNode.forwardedPlaceholder = true;
           }
-          uNode.blocks = [{ type: "text", text: uNode.text }];
+          uNode.blocks = [{ type: "text", text: uNode.text }, ...uNode.images.map((im, index) => ({ type: "image", index }))];
           uNode.replyTo = replyInfo;
         }
       }
@@ -775,6 +811,7 @@
       blocks: n.blocks,
       images: n.images,
       timestamp: n.timestamp,
+      timeSource: n.timeSource,
       replyTo: n.replyTo
         ? {
             targetId: n.replyTo.targetId,
@@ -824,7 +861,7 @@
         10000
       );
       if (res && res.ok && Array.isArray(res.messages)) {
-        return { ...res, side: t.side, platform: t.platform, status: res.messages.length ? "ok" : "empty" };
+        return { ...res, side: t.side, platform: t.platform, status: res.streaming ? "pending" : res.messages.length ? "ok" : "empty" };
       }
       return { side: t.side, platform: t.platform, messages: [], streaming: false, status: "error" };
     } catch (_) {
@@ -832,10 +869,39 @@
     }
   }
 
+  function chooseTargets(targets) {
+    if (targets.length <= 2) return Promise.resolve(targets);
+    const dialog = document.getElementById("exportDialog");
+    const list = dialog.querySelector(".sources");
+    list.replaceChildren();
+    const boxes = targets.map(t => {
+      const active = selected[t.side] === t.platform;
+      const involved = relayHistory.some(r => (r.srcSide === t.side && r.srcPlatform === t.platform) ||
+        (r.dstSide === t.side && r.dstPlatform === t.platform));
+      const check = document.createElement("input");
+      check.type = "checkbox";
+      check.checked = active;
+      const row = document.createElement("label");
+      const kind = tr(active ? "currentPane" : involved ? "priorRelay" : "otherPane");
+      row.append(check, sideLabel(t.side, true) + " · " + platformLabel(t.platform) + " · " + kind);
+      list.append(row);
+      return check;
+    });
+    return new Promise(resolve => {
+      dialog.returnValue = "";
+      const confirmButton = dialog.querySelector("button[value=ok]");
+      confirmButton.disabled = false;
+      list.onchange = () => { confirmButton.disabled = !boxes.some(box => box.checked); };
+      dialog.addEventListener("close", () => {
+        resolve(dialog.returnValue === "ok" ? targets.filter((t, i) => boxes[i].checked) : []);
+      }, { once: true });
+      dialog.showModal();
+    });
+  }
+
   async function openExportPreview() {
     const btn = document.getElementById("btnExport");
     btn.disabled = true;
-    showToast(tr("toastExportGathering"), "ok");
 
     try {
       const targets = [];
@@ -855,45 +921,36 @@
         }
       }
 
-      let results = await Promise.all(targets.map(extractSingleTarget));
-
-      // Auto-stabilize retry: if any pane is still streaming or an active pane returned empty/timeout, wait 1.2s and retry once
-      const retryIndices = [];
-      results.forEach((r, idx) => {
-        const t = targets[idx];
-        const isCurrentVisible = selected[t.side] === t.platform;
-        if (r.streaming || (isCurrentVisible && r.messages.length === 0)) {
-          retryIndices.push(idx);
-        }
-      });
-
-      if (retryIndices.length > 0) {
+      const chosen = await chooseTargets(targets);
+      const version = paneVersion;
+      if (!chosen.length) return;
+      showToast(tr("toastExportGathering"), "ok");
+      const results = await Promise.all(chosen.map(extractSingleTarget));
+      const retry = async indices => {
+        await Promise.all(indices.map(async i => {
+          const newer = await extractSingleTarget(chosen[i]);
+          const old = results[i];
+          if (newer.url && old.url && newer.url !== old.url) old.status = "changed";
+          else if (old.messages.length && !newer.messages.length) old.status = "pending";
+          else results[i] = newer;
+        }));
+      };
+      const indices = results.flatMap((r, i) => r.status !== "ok" || r.recent ? [i] : []);
+      if (indices.length) {
         showToast(tr("toastExportRetrying"), "ok");
-        await new Promise((resolve) => setTimeout(resolve, 1200));
-        const retried = await Promise.all(retryIndices.map((idx) => extractSingleTarget(targets[idx])));
-        retryIndices.forEach((origIdx, j) => {
-          if (retried[j] && (retried[j].messages.length >= results[origIdx].messages.length)) {
-            results[origIdx] = retried[j];
-          }
-        });
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        await retry(indices);
       }
-
-      // Build transparent per-platform capture summary
-      const summaryByPlatform = new Map();
-      for (const r of results) {
-        const prev = summaryByPlatform.get(r.platform);
-        const count = Array.isArray(r.messages) ? r.messages.length : 0;
-        if (!prev || count > prev.count) {
-          summaryByPlatform.set(r.platform, {
-            platform: r.platform,
-            label: platformLabel(r.platform),
-            color: PLATFORMS[r.platform]?.color || "#64748b",
-            count,
-            status: r.status
-          });
-        }
+      const incomplete = results.flatMap((r, i) => r.status !== "ok" ? [i] : []);
+      for (const i of incomplete) {
+        const names = sideLabel(results[i].side, true) + " " + platformLabel(results[i].platform);
+        if (confirm(tr("retryPanes", { names }))) await retry([i]);
       }
-      const captureSummary = Array.from(summaryByPlatform.values());
+      if (version !== paneVersion) return showToast(tr("changedPane"), "warn");
+      const captureSummary = results.map(r => ({
+        platform: r.platform, side: r.side, count: r.messages.length, status: r.status,
+        images: r.imageBudget
+      }));
 
       const streams = results.filter((r) => Array.isArray(r.messages) && r.messages.length > 0);
       const draft = buildRoundtableExport(streams, captureSummary);
@@ -902,17 +959,9 @@
         return;
       }
 
-      await new Promise((resolve, reject) => {
-        chrome.storage.local.set({ [EXPORT_DRAFT_KEY]: draft }, () => {
-          if (chrome.runtime.lastError) {
-            reject(new Error(chrome.runtime.lastError.message));
-          } else {
-            resolve();
-          }
-        });
-      });
-
-      chrome.tabs.create({ url: chrome.runtime.getURL("export.html") });
+      const id = await chrome.runtime.sendMessage({ action: "SAVE_EXPORT", draft });
+      if (!id) throw new Error(tr("storageFull"));
+      await chrome.tabs.create({ url: chrome.runtime.getURL("export.html?id=" + id) });
       showToast(
         tr(draft.items.length === 1 ? "toastExportReadyOne" : "toastExportReady", {
           count: draft.items.length
@@ -929,40 +978,72 @@
     }
   }
 
+  function updateActionTitles() {
+    for (const b of document.querySelectorAll(".action-btn")) {
+      const pair = [platformLabel(selected.left), platformLabel(selected.right)];
+      const route = pair.join(b.classList.contains("dir-l") ? " ← " : " → ");
+      b.title = route + " · " + tr(b.dataset.i18nTitle);
+      b.setAttribute("aria-label", b.title);
+    }
+  }
+
   function initSplitter() {
     const splitter = document.getElementById("splitter");
     const paneL = document.getElementById("paneL");
     const paneR = document.getElementById("paneR");
     const container = document.getElementById("panes");
-    let dragging = false;
-
-    splitter.addEventListener("mousedown", (e) => {
-      e.preventDefault();
-      dragging = true;
+    const dock = document.querySelector(".zone-center");
+    const divider = document.querySelector(".divider");
+    const bar = document.querySelector(".topbar");
+    let ratio = 0.5;
+    let pointer = null;
+    function resize(value) {
+      const width = Math.max(1, container.clientWidth - splitter.offsetWidth);
+      const min = Math.min(0.5, 280 / width);
+      ratio = Math.max(min, Math.min(1 - min, value));
+      paneL.style.flex = "0 0 " + (ratio * width) + "px";
+      paneR.style.flex = "1 1 0%";
+      splitter.setAttribute("aria-valuemin", Math.round(min * 100));
+      splitter.setAttribute("aria-valuemax", Math.round((1 - min) * 100));
+      splitter.setAttribute("aria-valuenow", Math.round(ratio * 100));
+    }
+    function stop() {
+      if (pointer === null) return;
+      if (splitter.hasPointerCapture(pointer)) splitter.releasePointerCapture(pointer);
+      pointer = null;
+      splitter.classList.remove("dragging");
+      document.body.classList.remove("resizing");
+    }
+    splitter.addEventListener("pointerdown", e => {
+      if (!e.isPrimary || e.button !== 0) return;
+      pointer = e.pointerId;
+      splitter.setPointerCapture(pointer);
       splitter.classList.add("dragging");
       document.body.classList.add("resizing");
     });
-
-    window.addEventListener("mousemove", (e) => {
-      if (!dragging) return;
+    splitter.addEventListener("pointermove", e => {
+      if (pointer !== e.pointerId) return;
       const rect = container.getBoundingClientRect();
-      const offsetX = e.clientX - rect.left;
-      const pct = Math.min(80, Math.max(20, (offsetX / rect.width) * 100));
-      paneL.style.flex = `0 0 ${pct}%`;
-      paneR.style.flex = "1 1 0%";
+      resize((e.clientX - rect.left - splitter.offsetWidth / 2) / (rect.width - splitter.offsetWidth));
     });
-
-    window.addEventListener("mouseup", () => {
-      if (!dragging) return;
-      dragging = false;
-      splitter.classList.remove("dragging");
-      document.body.classList.remove("resizing");
+    for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) splitter.addEventListener(event, stop);
+    window.addEventListener("blur", stop);
+    function layout() {
+      stop();
+      if (document.documentElement.dataset.style === "ink") divider.append(dock);
+      else bar.querySelector(".zone-right").before(dock);
+      resize(ratio);
+    }
+    document.addEventListener("appearancechange", layout);
+    window.addEventListener("resize", () => resize(ratio));
+    splitter.addEventListener("dblclick", () => resize(0.5));
+    splitter.addEventListener("keydown", e => {
+      const value = { ArrowLeft: ratio - 0.05, ArrowRight: ratio + 0.05, Home: 0.5 }[e.key];
+      if (value === undefined) return;
+      e.preventDefault();
+      resize(value);
     });
-
-    splitter.addEventListener("dblclick", () => {
-      paneL.style.flex = "1 1 50%";
-      paneR.style.flex = "1 1 50%";
-    });
+    layout();
   }
 
   function initSettingsPopover() {
@@ -970,7 +1051,30 @@
     const btn = document.getElementById("btnSettings");
     if (!wrap || !btn) return;
 
+    const popover = document.getElementById("settingsPopover");
+    const compact = matchMedia("(max-width: 1240px)");
+    const groups = Array.from(document.querySelectorAll(".mini-tools, .zoom-group")).map(el => {
+      const anchor = document.createComment("tools");
+      el.before(anchor);
+      return { anchor, el };
+    });
+    function positionTools() {
+      groups.forEach(({anchor, el}, i) => {
+        if (compact.matches) document.getElementById("extra" + i).append(el);
+        else anchor.after(el);
+      });
+    }
+    compact.addEventListener("change", positionTools);
+    positionTools();
+    document.getElementById("clearLocal").addEventListener("click", async () => {
+      if (!confirm(tr("clearQuestion"))) return;
+      const cleared = await chrome.runtime.sendMessage({ action: "CLEAR" }).catch(() => false);
+      showToast(tr(cleared ? "cleared" : "clearFailed"), cleared ? "ok" : "err");
+      setOpen(false);
+      btn.focus();
+    });
     const setOpen = (open) => {
+      popover.inert = !open;
       wrap.classList.toggle("is-open", open);
       btn.setAttribute("aria-expanded", open ? "true" : "false");
     };
@@ -987,8 +1091,9 @@
     });
 
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && wrap.classList.contains("is-open")) {
         setOpen(false);
+        btn.focus();
       }
     });
 
@@ -1006,25 +1111,17 @@
 
   async function init() {
     await loadSelection();
+    const configured = await chrome.runtime.sendMessage({ action: "ENABLE" }).catch(() => false);
+    if (!configured) showToast(tr("ruleError"), "warn");
+    setInterval(pruneHistory, 60000);
 
     const verEl = document.getElementById("extVersion");
     if (verEl && chrome.runtime && chrome.runtime.getManifest) {
       verEl.textContent = "v" + chrome.runtime.getManifest().version;
     }
 
-    for (const [side, selectId] of [
-      ["left", "selectL"],
-      ["right", "selectR"]
-    ]) {
-      const select = document.getElementById(selectId);
-      for (const id of Object.keys(PLATFORMS)) {
-        const opt = document.createElement("option");
-        opt.value = id;
-        opt.textContent = platformLabel(id);
-        select.appendChild(opt);
-      }
-      select.value = selected[side];
-      select.addEventListener("change", () => switchPlatform(side, select.value, true));
+    for (const [side, suffix] of [["left", "L"], ["right", "R"]]) {
+      initPicker(side, suffix);
       switchPlatform(side, selected[side], false);
     }
 
@@ -1034,6 +1131,14 @@
     try {
       if (chrome.storage && chrome.storage.onChanged) {
         chrome.storage.onChanged.addListener((changes, areaName) => {
+          if (areaName === "local" && changes.aiPingPongCleared) {
+            relayHistory.length = 0;
+            for (const frame of document.querySelectorAll(".slot iframe")) {
+              frame.contentWindow.postMessage({
+                source: "ai-ping-pong-host", action: "RESET_TIMES", platform: frame.dataset.platform
+              }, paneOrigins.get(frame) || new URL(frame.src).origin);
+            }
+          }
           if (areaName === "local" && changes[LANG_KEY]) {
             applyLanguage(changes[LANG_KEY].newValue, false);
           }
@@ -1048,10 +1153,10 @@
 
     document.getElementById("sidebarL").addEventListener("click", () => togglePaneSidebar("left"));
     document.getElementById("sidebarR").addEventListener("click", () => togglePaneSidebar("right"));
-    document.getElementById("reloadL").addEventListener("click", () => reloadPane("left"));
-    document.getElementById("reloadR").addEventListener("click", () => reloadPane("right"));
-    document.getElementById("openL").addEventListener("click", () => openInNewTab("left"));
-    document.getElementById("openR").addEventListener("click", () => openInNewTab("right"));
+    document.getElementById("reloadL").addEventListener("click", () => navigatePane("left", false));
+    document.getElementById("reloadR").addEventListener("click", () => navigatePane("right", false));
+    document.getElementById("openL").addEventListener("click", () => navigatePane("left", true));
+    document.getElementById("openR").addEventListener("click", () => navigatePane("right", true));
     document.getElementById("btnExport").addEventListener("click", openExportPreview);
 
     document.querySelectorAll(".zoom-btn").forEach((btn) => {

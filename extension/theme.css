@@ -1,0 +1,122 @@
+/* Application chrome. The export sheet has its own light/dark setting. */
+:root {
+  --bar: #142331;
+  --canvas: #142331;
+  --bar-text: #f1f6fc;
+  --minor: #b7c9d9;
+  --edge: #3a4b5a;
+  --tool: #253948;
+  --hover: #334d5c;
+  --arrow: #80ead0;
+  --cta: #8ce8d0;
+  --cta-text: #0d342d;
+  --accent: #076e60;
+  --tint: #e0f6ef;
+  --surface: #fff;
+  --text: #182d39;
+  --secondary: #546778;
+  --line: #d8e2e9;
+  --subtle: #eef3f6;
+  --radius: 13px;
+  --serif: Georgia, "Noto Serif SC", "Songti SC", SimSun, serif;
+  --sans: "Segoe UI", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+}
+:root[data-style=porcelain] {
+  --bar: #fff;
+  --canvas: #edf1f7;
+  --bar-text: #1d2b43;
+  --minor: #596984;
+  --edge: #dae2f0;
+  --tool: #f2f5fb;
+  --hover: #e4ecff;
+  --arrow: #3057ce;
+  --cta: #345be4;
+  --cta-text: #fff;
+  --accent: #2e54cd;
+  --tint: #e9efff;
+  --text: #1c2a42;
+  --secondary: #5a6881;
+  --line: #dce3ee;
+  --subtle: #f0f3f9;
+}
+:root[data-style=ink] {
+  --bar: #f6f3eb;
+  --canvas: #f6f3eb;
+  --bar-text: #2a2824;
+  --minor: #736c61;
+  --edge: #d9d3c7;
+  --tool: #fffdf8;
+  --hover: #efe4d5;
+  --arrow: #ac3d20;
+  --cta: #ad4024;
+  --cta-text: #fff;
+  --accent: #a23920;
+  --tint: #f7e9dc;
+  --surface: #fffefb;
+  --text: #2a2824;
+  --secondary: #6b6359;
+  --line: #ded8cc;
+  --subtle: #f4f0e8;
+  --radius: 4px;
+}
+button { font-family: inherit; cursor: pointer; }
+button:focus-visible, input:focus-visible, .splitter:focus-visible {
+  outline: 2px solid #508cfa;
+  outline-offset: -2px;
+}
+button:disabled { opacity: .5; cursor: wait; }
+.appearance {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.appearance button {
+  display: grid;
+  justify-items: stretch;
+  grid-template-columns: 1fr;
+  align-content: start;
+  gap: 5px;
+  padding: 4px 4px 5px;
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 550;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  white-space: nowrap;
+}
+.appearance button:hover { border-color: var(--accent); }
+.appearance button[aria-pressed=true] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--tint);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.swatch {
+  height: 35px;
+  border-radius: 4px;
+  border: 1px solid #1623301a;
+  background:
+    linear-gradient(#3762e7,#3762e7) right 5px top 3px / 15% 4px no-repeat,
+    linear-gradient(#bac9ed,#bac9ed) center top 4px / 32% 2px no-repeat,
+    linear-gradient(90deg,#fff 48%,#e2eaf6 48% 52%,#fff 52%) center bottom 3px / 90% calc(100% - 13px) no-repeat,
+    #e2eaf6;
+}
+[data-style=nightfall] > .swatch {
+  background:
+    linear-gradient(#8ce8d0,#8ce8d0) right 5px top 3px / 15% 4px no-repeat,
+    linear-gradient(#627989,#627989) center top 4px / 32% 2px no-repeat,
+    linear-gradient(90deg,#fff 48%,#182b3b 48% 52%,#fff 52%) center bottom 3px / 90% calc(100% - 13px) no-repeat,
+    #182b3b;
+}
+[data-style=ink] > .swatch {
+  background:
+    linear-gradient(#b34325,#b34325) right 5px top 3px / 15% 4px no-repeat,
+    repeating-linear-gradient(#b34325 0 2px,transparent 2px 5px) center bottom 6px / 6% 13px no-repeat,
+    linear-gradient(90deg,#fff 43%,#ece5d8 43% 57%,#fff 57%) center bottom 3px / 90% calc(100% - 13px) no-repeat,
+    #ece5d8;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}

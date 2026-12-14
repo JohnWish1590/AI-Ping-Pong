@@ -11,8 +11,8 @@ let count = 0;
 function check(name, run) { run(); count++; console.log('PASS ' + name); }
 const manifest = json('extension/manifest.json');
 
-check('five extension scripts parse', () => {
-  for (const file of ['i18n.js', 'background.js', 'content-script.js', 'panel.js', 'export.js']) {
+check('six extension scripts parse', () => {
+  for (const file of ['i18n.js', 'theme.js', 'background.js', 'content-script.js', 'panel.js', 'export.js']) {
     new vm.Script(read('extension/' + file), { filename: file });
   }
 });
@@ -36,13 +36,21 @@ check('manifest locales, resources and subframe header rules', () => {
       assert(locales[id][key] && locales[id][key].message, `Missing ${key} in _locales/${id}`);
     }
   }
-  const assets = [manifest.background.service_worker, ...Object.values(manifest.icons), ...Object.values(manifest.action.default_icon), ...manifest.content_scripts.flatMap(x => x.js), ...manifest.declarative_net_request.rule_resources.map(x => x.path)];
+  const assets = [manifest.background.service_worker, ...Object.values(manifest.icons), ...Object.values(manifest.action.default_icon), ...manifest.content_scripts.flatMap(x => x.js), 'rules/frame-rules.json'];
   for (const asset of assets) assert(fs.existsSync(path.join(root, 'extension', asset)), asset);
+  assert.equal(manifest.declarative_net_request, undefined);
+  const worker = read('extension/background.js');
+  assert(worker.includes('rule.condition.tabIds = [tabId]') && worker.includes('initiatorDomains = [chrome.runtime.id]'));
   const rules = json('extension/rules/frame-rules.json');
   assert.equal(new Set(rules.map(x => x.id)).size, rules.length);
   for (const rule of rules) {
     assert.deepEqual(rule.condition.resourceTypes, ['sub_frame']);
     assert.equal(rule.action.type, 'modifyHeaders');
+    assert(!new RegExp(rule.condition.regexFilter).test('https://other.chatgpt.com/'));
+    for (const { header } of rule.action.responseHeaders) {
+      assert(['X-Frame-Options', 'Content-Security-Policy'].includes(header));
+      if (header === 'Content-Security-Policy') assert(rule.condition.responseHeaders[0].values.includes('*frame-ancestors*'));
+    }
   }
   assert.deepEqual(manifest.permissions, ['declarativeNetRequest', 'storage']);
 });
@@ -74,6 +82,23 @@ check('i18n defaults to English for all non-Chinese systems and matches ZH/EN di
   const zhKeys = Object.keys(i18n.MESSAGES.zh).sort();
   const enKeys = Object.keys(i18n.MESSAGES.en).sort();
   assert.deepEqual(zhKeys, enKeys);
+});
+
+check('bilingual branding, style names and toolbar icon sizes', () => {
+  for (const [locale, lang, words] of [
+    ['en', 'en', ['AI Ping Pong', 'Porcelain', 'Nightfall', 'Ink & Paper']],
+    ['zh_CN', 'zh', ['AI 乒乓球', '轻瓷', '夜航', '纸墨']]
+  ]) {
+    const brand = json('extension/_locales/' + locale + '/messages.json').extName.message;
+    assert.equal(brand, words[0]);
+    assert.deepEqual(['appName', 'porcelain', 'nightfall', 'ink'].map(k => i18n.t(lang, k)), words);
+    assert(i18n.t(lang, 'sheetFooter').includes(brand));
+  }
+  for (const [size, file] of Object.entries(manifest.action.default_icon)) {
+    const icon = fs.readFileSync(path.join(root, 'extension', file));
+    assert.equal(icon.readUInt32BE(16), Number(size));
+    assert.equal(icon.readUInt32BE(20), Number(size));
+  }
 });
 
 // Expose functions only in the in-memory copy; installed extension stays untouched.
@@ -210,6 +235,45 @@ check('preview whitespace, table blocks, platform export filtering and English w
   assert.deepEqual(plain(wrapped), ['Multi-AI Roundtable', 'discussion works', 'smoothly']);
   const wrappedUrl = preview.wrapLines(fakeCtx, 'https://example.com/verylongpath', 120);
   assert(wrappedUrl.every(line => line.length <= 12));
+});
+
+check('do not fold unmarked answers, preserve both sides of single and full follow-ups', () => {
+  const answer = 'Measure twice and keep the temperature below boiling.';
+  const records = [
+    {role: 'user', text: 'How hot?'},
+    {role: 'assistant', text: answer}
+  ];
+  const single = 'Please continue the discussion based only on the latest reply below, without pulling in earlier context:\n\n';
+  const full = '以下是另一位 AI 助手与用户的对话记录（保留较新部分），请在此基础上继续讨论或补充你的观点，无需从头解释：\n\n---对话记录---\n用户：\nHow hot?\n\nAI：\n';
+  for (const prefix of [single, full, '']) {
+    const merged = panel.buildRoundtableExport([
+      {platform: 'gemini', messages: records},
+      {platform: 'deepseek', messages: [{role: 'user', text: '补充\n' + prefix + answer + '\n？'}, {role: 'assistant', text: 'OK'}]}
+    ]);
+    const question = merged.items.find(x => x.platform === 'deepseek' && x.role === 'user');
+    assert.equal(question.text, prefix ? '补充\n\n？' : '补充\n' + answer + '\n？');
+    assert.equal(Boolean(question.replyTo), Boolean(prefix));
+  }
+});
+
+check('different replies at the same platform URL are not duplicates', () => {
+  const streams = ['A','B','A'].map(text => ({ platform: 'chatgpt', url: 'https://chatgpt.com/c/test',
+    messages: [{role: 'user', text: 'Common first question'}, {role: 'assistant', text}] }));
+  const items = panel.buildRoundtableExport(streams).items;
+  assert.deepEqual(plain(items.filter(i => i.role === 'assistant').map(i => i.text)), ['A','B']);
+});
+
+check('excluded sources do not leak through snippets and code retains indentation', () => {
+  const blocks = [{ type: 'code', text: 'if ready:\n    demo()\n\n' }];
+  const source = { id:'one', included:false, role:'assistant', platform:'chatgpt' };
+  const reply = { id:'two', included:true, role:'assistant', platform:'gemini', blocks,
+    replyTo:{targetId:'one',snippet:'excluded secret'} };
+  preview.setState({items:[source,reply]}, 'all', true);
+  assert.equal(preview.getExportableItems()[0].replyTo, null);
+  source.included = true;
+  preview.setState({items:[source,reply]}, 'gemini', true);
+  assert.equal(preview.getExportableItems()[0].replyTo, null);
+  assert.deepEqual(plain(preview.getItemBlocks(reply)), blocks);
 });
 
 console.log('TOTAL ' + count + ' checks passed; simulated only, no external website operations.');

@@ -1,10 +1,11 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-style="nightfall">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Export Transcript · AI Ping Pong</title>
   <link rel="icon" type="image/png" href="icons/icon-32.png">
+  <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="export.css">
 </head>
 <body data-card-theme="light">
@@ -16,29 +17,20 @@
     </div>
 
     <div class="tb-right">
-      <label class="toggle-opt" data-i18n-title="toggleCompactTitle" title="Remove excessive blank lines for tighter layout">
-        <input type="checkbox" id="toggleCompact" checked>
-        <span data-i18n="toggleCompact">Compact</span>
-      </label>
-
-      <label class="toggle-opt" data-i18n-title="toggleRepliesTitle" title="Show reply source badges at the top of responses">
-        <input type="checkbox" id="toggleReplies" checked>
-        <span data-i18n="toggleReplies">Quotes</span>
-      </label>
-
-      <div class="theme-seg" role="group" data-i18n-aria="themeGroupAria" aria-label="Card theme">
-        <button type="button" class="seg-btn active" data-card-theme="light" data-i18n="themeLight">Light</button>
-        <button type="button" class="seg-btn" data-card-theme="dark" data-i18n="themeDark">Dark</button>
+      <button id="btnOptions" class="tb-btn" type="button" popovertarget="exportOptions" data-i18n="popoverTitle"></button>
+      <div id="exportOptions" popover>
+        <strong data-i18n="appearance"></strong>
+        <div class="appearance" role="group" data-i18n-aria="appearance"></div>
+        <strong data-i18n="langLabel"></strong>
+        <div class="theme-seg" role="group" data-i18n-aria="langGroupAria" aria-label="Language">
+          <button type="button" class="seg-btn lang-btn" data-lang-pref="auto" data-i18n="langAuto">Auto</button>
+          <button type="button" class="seg-btn lang-btn" data-lang-pref="zh" data-i18n="langZh">中文</button>
+          <button type="button" class="seg-btn lang-btn" data-lang-pref="en" data-i18n="langEn">EN</button>
+        </div>
       </div>
-
-      <div class="theme-seg" role="group" data-i18n-aria="langGroupAria" aria-label="Language">
-        <button type="button" class="seg-btn lang-btn" data-lang-pref="auto" data-i18n="langAuto">Auto</button>
-        <button type="button" class="seg-btn lang-btn" data-lang-pref="zh" data-i18n="langZh">中文</button>
-        <button type="button" class="seg-btn lang-btn" data-lang-pref="en" data-i18n="langEn">EN</button>
-      </div>
-
       <span class="tb-sep"></span>
 
+      <span id="exportScope" role="status"></span>
       <button id="btnCopyPng" class="tb-btn" type="button" data-i18n="btnCopyPng" data-i18n-title="btnCopyPngTitle" title="Render a high-res long PNG and copy it to your clipboard">
         Copy PNG
       </button>
@@ -54,11 +46,32 @@
   <main class="stage">
     <div class="capture-banner no-print" id="captureBanner" style="display:none"></div>
 
+    <aside class="inspector no-print">
+      <h3 data-i18n="speakers"></h3>
+      <div class="model-pills" id="modelPills"></div>
+      <h3 data-i18n="formatting"></h3>
+      <div class="formatting">
+        <label class="toggle-opt" data-i18n-title="toggleCompactTitle" title="Remove excessive blank lines for tighter layout">
+          <input type="checkbox" id="toggleCompact" checked>
+          <span data-i18n="toggleCompact">Compact</span>
+        </label>
+
+        <label class="toggle-opt" data-i18n-title="toggleRepliesTitle" title="Show reply source badges at the top of responses">
+          <input type="checkbox" id="toggleReplies" checked>
+          <span data-i18n="toggleReplies">Quotes</span>
+        </label>
+
+        <div class="theme-seg" role="group" data-i18n-aria="themeGroupAria" aria-label="Card theme">
+          <button type="button" class="seg-btn active" data-card-theme="light" data-i18n="themeLight">Light</button>
+          <button type="button" class="seg-btn" data-card-theme="dark" data-i18n="themeDark">Dark</button>
+        </div>
+      </div>
+    </aside>
     <article class="sheet" id="sheet">
       <div class="sheet-head">
+        <div class="imprint"><span data-i18n="appName"></span></div>
         <h1 class="sheet-title" id="sheetTitle" data-i18n="defaultSheetTitle">Multi-AI Roundtable Transcript</h1>
         <div class="sheet-meta">
-          <div class="model-pills" id="modelPills"></div>
           <span class="meta-text" id="metaText"></span>
         </div>
       </div>
@@ -74,6 +87,7 @@
 
   <div id="toast" class="no-print" role="status" aria-live="polite"></div>
   <script src="i18n.js"></script>
+  <script src="theme.js"></script>
   <script src="export.js"></script>
 </body>
 </html>

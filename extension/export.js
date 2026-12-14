@@ -10,7 +10,9 @@
     applyDomTranslations: () => {}
   };
 
-  const EXPORT_DRAFT_KEY = "aiPingPongExportDraft";
+  const draftId = typeof location !== "undefined" ? new URLSearchParams(location.search).get("id") : null;
+  const EXPORT_DRAFT_KEY = "aiPingPongExportDraft" + (draftId ? ":" + draftId : "");
+  const VIEW_KEY = EXPORT_DRAFT_KEY + ":view";
   const LANG_KEY = I18N.LANG_STORAGE_KEY;
   let draft = null;
   let showReplies = true;
@@ -34,6 +36,7 @@
   function getResolvedDraftTitle() {
     if (!draft) return tr("defaultSheetTitle");
     if (draft.isDefaultTitle) {
+      if (activeFilter !== "all" || draft.items.some(i => !i.included)) return tr("defaultSheetTitle");
       return draft.titleSource
         ? tr("topicSheetTitle", { topic: draft.titleSource })
         : tr("defaultSheetTitle");
@@ -134,13 +137,14 @@
           text: tr("forwardedPlaceholder", {
             platform: platformLabel(item.platform, item.platformLabel)
           })
-        }
+        },
+        ...(item.blocks || []).filter(b => b.type === "image")
       ];
     }
     if (Array.isArray(item.blocks) && item.blocks.length > 0) {
       return item.blocks
         .map((b) => {
-          if (b && b.type === "table") {
+          if (b && (b.type === "table" || b.type === "code" || b.type === "image")) {
             return b;
           }
           const t = formatBlockText(b && b.text ? b.text : "");
@@ -164,10 +168,12 @@
     includedAll.forEach((it, idx) => globalNumMap.set(it.id, idx + 1));
 
     const visible = includedAll.filter(matchesFilter);
+    const shown = new Set(visible.map(it => it.id));
     return visible.map((it, idx) => ({
       ...it,
+      replyTo: showReplies && shown.has(it.replyTo?.targetId) ? it.replyTo : null,
       liveIndex: activeFilter === "all" ? idx + 1 : globalNumMap.get(it.id) || idx + 1,
-      liveReplyIndex: it.replyTo && it.replyTo.targetId ? globalNumMap.get(it.replyTo.targetId) || null : null
+      liveReplyIndex: showReplies && shown.has(it.replyTo?.targetId) ? globalNumMap.get(it.replyTo.targetId) || null : null
     }));
   }
 
@@ -189,10 +195,7 @@
   }
 
   function jumpToLatestOfModel(platformId) {
-    if (activeFilter !== "all") {
-      activeFilter = "all";
-      render();
-    }
+    if (activeFilter !== "all" && activeFilter !== platformId) return;
     const cards = Array.from(
       document.querySelectorAll(`.card[data-role="assistant"][data-platform="${platformId}"]:not(.excluded)`)
     );
@@ -214,19 +217,34 @@
       banner.style.display = "none";
       return;
     }
-    const missed = draft.captureSummary.filter((s) => s.count === 0);
-    if (!missed.length) {
-      banner.style.display = "none";
-      return;
-    }
-    const parts = draft.captureSummary.map((s) => {
-      const label = platformLabel(s.platform, s.label);
-      return s.count > 0
-        ? tr("captureCountOk", { platform: label, count: s.count })
-        : tr("captureCountZero", { platform: label });
+    const parts = draft.captureSummary.filter(s => activeFilter === "all" || s.platform === activeFilter).map(s => {
+      const side = s.side ? tr(s.side === "left" ? "sideLeftCap" : "sideRightCap") + " " : "";
+      const label = side + platformLabel(s.platform, s.label);
+      const state = s.status && s.status !== "ok" ? " · " + tr("state_" + s.status) : "";
+      const images = s.images && (s.images.saved || s.images.failed || s.images.skipped) ? " · " + tr("imgStats", s.images) : "";
+      const tail = state && getExportableItems().filter(i => i.platform === s.platform && i.side === s.side).at(-1);
+      const snippet = tail?.text ? " · " + tail.text.slice(-30) : "";
+      return tr("captureCountOk", { platform: label, count: s.count }) + state + images + snippet;
     });
-    banner.textContent = tr("captureBannerText", { parts: parts.join(" · ") });
+    banner.classList.toggle("healthy", draft.captureSummary.every(s => s.status === "ok" && !s.images?.failed && !s.images?.skipped));
+    banner.textContent = parts.join("   /   ");
     banner.style.display = "block";
+  }
+
+  function timeLabel(item) {
+    const side = item.side ? tr(item.side === "left" ? "sideLeftCap" : "sideRightCap") + " · " : "";
+    const clock = formatClock(item.timestamp);
+    return side + (clock ? tr(item.timeSource === "site" ? "siteTime" : "observedTime") + " " + clock : tr("unknownTime"));
+  }
+
+  function saveView() {
+    if (!draft || !draftId) return;
+    const view = {
+      customTitle: draft.isDefaultTitle ? null : draft.title,
+      order: draft.items.map(i => i.id), omitted: draft.items.filter(i => !i.included).map(i => i.id),
+      showReplies, compactMode, cardTheme, activeFilter
+    };
+    chrome.storage.local.set({ [VIEW_KEY]: view }).catch(() => showToast(tr("storageFull"), "warn"));
   }
 
   function render() {
@@ -250,6 +268,8 @@
     }
 
     titleEl.textContent = getResolvedDraftTitle();
+    if (draft.isDefaultTitle) document.getElementById("docTitleInput").value = titleEl.textContent;
+    const allowed = new Map(getExportableItems().map(item => [item.id, item]));
 
     const includedAll = draft.items.filter((it) => it.included);
     const globalNumMap = new Map();
@@ -303,6 +323,7 @@
 
       const jumpBtn = document.createElement("button");
       jumpBtn.type = "button";
+      jumpBtn.disabled = activeFilter !== "all" && activeFilter !== m.id;
       jumpBtn.className = "pill-jump no-print";
       jumpBtn.textContent = "↓";
       jumpBtn.title = tr("pillJumpTitle", { platform: m.label });
@@ -315,7 +336,10 @@
       pillsEl.appendChild(wrap);
     }
 
-    const visibleCount = includedAll.filter(matchesFilter).length;
+    const visibleCount = allowed.size;
+    document.getElementById("exportScope").textContent = tr("exportScope", {
+      model: activeFilter === "all" ? tr("pillAll") : platformLabel(activeFilter), count: visibleCount
+    });
     metaEl.textContent = formatMetaSummary(visibleCount, activeFilter !== "all", formatDate(draft.createdAt));
 
     timelineEl.innerHTML = "";
@@ -358,7 +382,7 @@
         speaker.appendChild(sub);
       }
 
-      const clock = formatClock(item.timestamp);
+      const clock = timeLabel(item);
       if (clock) {
         const tsEl = document.createElement("span");
         tsEl.className = "ts-badge";
@@ -377,7 +401,7 @@
       checkbox.type = "checkbox";
       checkbox.checked = item.included;
       checkbox.addEventListener("change", () => {
-        item.included = checkbox.checked;
+        draft.items[rawIdx].included = checkbox.checked;
         render();
       });
       checkLabel.appendChild(checkbox);
@@ -389,7 +413,7 @@
       upBtn.className = "ctrl-btn";
       upBtn.textContent = "↑";
       upBtn.title = tr("ctrlMoveUp");
-      upBtn.disabled = rawIdx === 0;
+      upBtn.disabled = activeFilter !== "all" || rawIdx === 0;
       upBtn.addEventListener("click", () => {
         if (rawIdx > 0) {
           [draft.items[rawIdx - 1], draft.items[rawIdx]] = [draft.items[rawIdx], draft.items[rawIdx - 1]];
@@ -403,7 +427,7 @@
       downBtn.className = "ctrl-btn";
       downBtn.textContent = "↓";
       downBtn.title = tr("ctrlMoveDown");
-      downBtn.disabled = rawIdx === draft.items.length - 1;
+      downBtn.disabled = activeFilter !== "all" || rawIdx === draft.items.length - 1;
       downBtn.addEventListener("click", () => {
         if (rawIdx < draft.items.length - 1) {
           [draft.items[rawIdx + 1], draft.items[rawIdx]] = [draft.items[rawIdx], draft.items[rawIdx + 1]];
@@ -415,7 +439,12 @@
       head.appendChild(controls);
       card.appendChild(head);
 
-      if (showReplies && item.replyTo) {
+      if (!allowed.has(item.id)) {
+        timelineEl.appendChild(card);
+        return;
+      }
+      item = allowed.get(item.id);
+      if (item.replyTo) {
         const liveRef = item.replyTo.targetId ? globalNumMap.get(item.replyTo.targetId) : null;
         const reply = document.createElement("div");
         reply.className = "reply-badge";
@@ -438,7 +467,14 @@
       content.className = "card-content";
       const blocks = getItemBlocks(item);
       for (const blk of blocks) {
-        if (blk.type === "table") {
+        if (blk.type === "image") {
+          const im = item.images?.[blk.index];
+          if (!im) continue;
+          const img = document.createElement("img");
+          img.src = im.dataUrl;
+          img.alt = im.alt || tr("imgAltFallback");
+          content.appendChild(img);
+        } else if (blk.type === "table") {
           const wrap = document.createElement("div");
           wrap.className = "rt-table-wrap";
           const table = document.createElement("table");
@@ -471,27 +507,16 @@
           content.appendChild(wrap);
         } else {
           const textDiv = document.createElement("div");
-          textDiv.className = "card-text";
+          textDiv.className = blk.type === "code" ? "card-text card-code" : "card-text";
           textDiv.textContent = blk.text;
           content.appendChild(textDiv);
         }
       }
       card.appendChild(content);
 
-      if (Array.isArray(item.images) && item.images.length > 0) {
-        const imgBox = document.createElement("div");
-        imgBox.className = "card-images";
-        for (const im of item.images) {
-          const img = document.createElement("img");
-          img.src = im.dataUrl;
-          img.alt = im.alt || tr("imgAltFallback");
-          imgBox.appendChild(img);
-        }
-        card.appendChild(imgBox);
-      }
-
       timelineEl.appendChild(card);
     });
+    saveView();
   }
 
   /* ================= PURE CANVAS 2X LONG PNG GENERATOR (WITH BORDERED TABLES) ================= */
@@ -522,9 +547,7 @@
       let line = "";
       for (const tok of tokens) {
         const isSpace = /^[ \t]+$/.test(tok);
-        if (isSpace && !line) {
-          continue;
-        }
+        if (isSpace && !line && tok !== tokens[0]) continue;
         const test = line + tok;
         if (ctx.measureText(test).width <= maxWidth) {
           line = test;
@@ -593,10 +616,11 @@
       weights[c] = Math.min(36, Math.max(6, Math.sqrt(maxLen) * 3.2));
     }
     const sumW = weights.reduce((a, b) => a + b, 0);
-    const colWidths = weights.map((w) => Math.max(70, Math.floor((w / sumW) * totalW)));
+    const minimum = Math.min(70, Math.floor(totalW / colCount));
+    const colWidths = weights.map(w => minimum + Math.floor((w / sumW) * (totalW - minimum * colCount)));
     // Adjust last column to match totalW exactly
     const diff = totalW - colWidths.reduce((a, b) => a + b, 0);
-    colWidths[colWidths.length - 1] = Math.max(70, colWidths[colWidths.length - 1] + diff);
+    colWidths[colWidths.length - 1] = colWidths[colWidths.length - 1] + diff;
 
     const rowLayouts = allRows.map((row) => {
       mctx.font = `${row.isHeader ? "700" : "400"} 13px ${fontSans}`;
@@ -686,50 +710,37 @@
       throw new Error(tr("errNoExportableItems"));
     }
 
-    const palette =
-      cardTheme === "dark"
-        ? {
-            bg: "#12141a",
-            card: "#191c24",
-            userCard: "#1d212b",
-            border: "#282c37",
-            ink: "#edf0f5",
-            sub: "#b3bac7",
-            muted: "#7d8594",
-            replyBg: "#20242f",
-            badgeBg: "#222633",
-            badgeBorder: "#323848",
-            tableHead: "#222633",
-            tableZebra: "#1d212b",
-            tableLine: "#303645"
-          }
-        : {
-            bg: "#f4f6f9",
-            card: "#ffffff",
-            userCard: "#f9fafc",
-            border: "#e3e7ee",
-            ink: "#18181b",
-            sub: "#4b5563",
-            muted: "#868e9c",
-            replyBg: "#f1f4f9",
-            badgeBg: "#f1f4f9",
-            badgeBorder: "#dce1ea",
-            tableHead: "#f1f4f9",
-            tableZebra: "#fafbfd",
-            tableLine: "#dce1ea"
-          };
-
+    // Resolve the same paper colors used by the print view, including dark mode.
+    const style = document.documentElement.dataset.style;
+    const css = getComputedStyle(document.body);
+    const color = token => css.getPropertyValue("--" + token).trim();
+    const palette = {
+      bg: color("sheet-bg"), card: color("card-bg"), userCard: color("user-tint"),
+      border: color("card-border"), ink: color("ink"), sub: color("sub"), muted: color("muted"),
+      replyBg: color("reply-bg"), badgeBg: color("reply-bg"), badgeBorder: color("reply-border"),
+      tableHead: color("table-head"), tableZebra: color("table-zebra"), tableLine: color("table-line")
+    };
+    const header = style === "nightfall";
+    const titleColor = header ? color("heading-text") : palette.ink;
     const FONT_SANS =
       currentLang === "en"
         ? '"Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif'
         : '"Microsoft YaHei", "PingFang SC", "Segoe UI", -apple-system, sans-serif';
-    const W = 820;
+    const titleFont = style === "ink" ? color("serif") : FONT_SANS;
+    let columns = 1;
+    for (const item of included) for (const block of getItemBlocks(item)) {
+      if (block.type !== "table") continue;
+      columns = Math.max(columns, block.headers?.length || 0);
+      for (const row of block.rows || []) columns = Math.max(columns, row.length);
+    }
+    const W = Math.max(820, 108 + 100 * columns);
     const PAD_X = 32;
     const CARD_W = W - PAD_X * 2;
     const CARD_PAD_X = 22;
     const CARD_PAD_Y = 18;
     const INNER_W = CARD_W - CARD_PAD_X * 2;
 
+    const titleText = getResolvedDraftTitle();
     const loadedImgs = new Map();
     for (const item of included) {
       if (!Array.isArray(item.images)) continue;
@@ -743,12 +754,16 @@
     const measureCanvas = document.createElement("canvas");
     const mctx = measureCanvas.getContext("2d");
 
-    const titleText = getResolvedDraftTitle();
-    mctx.font = `700 22px ${FONT_SANS}`;
+    mctx.font = `700 22px ${titleFont}`;
     const titleLines = wrapLines(mctx, titleText, CARD_W);
 
+    if (style !== document.documentElement.dataset.style ||
+        draft == null || titleText !== getResolvedDraftTitle() ||
+        included.map(i => i.id).join() !== getExportableItems().map(i => i.id).join()) {
+      throw new Error(tr("changedScope"));
+    }
     const models = getModelStats(included);
-    const metaLine = formatMetaSummary(included.length, false, formatDate(draft.createdAt));
+    const metaLine = formatMetaSummary(included.length, activeFilter !== "all", formatDate(draft.createdAt));
 
     const laidOutCards = included.map((item) => {
       let replyLines = [];
@@ -766,24 +781,18 @@
       const blocks = getItemBlocks(item);
       const blockLayouts = [];
       for (const blk of blocks) {
-        if (blk.type === "table") {
+        if (blk.type === "image") {
+          const img = loadedImgs.get(item.images?.[blk.index]?.dataUrl);
+          if (!img?.naturalWidth || !img.naturalHeight) throw new Error(tr("errPngFailed"));
+          const width = Math.min(INNER_W, img.naturalWidth);
+          blockLayouts.push({ type: "image", img, width, height: Math.round(width * img.naturalHeight / img.naturalWidth) });
+        } else if (blk.type === "table") {
           const tl = layoutTableForCanvas(mctx, blk, INNER_W, FONT_SANS);
           if (tl) blockLayouts.push({ type: "table", layout: tl, height: tl.totalTableH });
         } else {
           mctx.font = `400 14.5px ${FONT_SANS}`;
-          const lines = wrapLines(mctx, blk.text, INNER_W);
+          const lines = wrapLines(mctx, blk.text.replace(/\t/g, "    "), INNER_W);
           blockLayouts.push({ type: "text", lines, height: lines.length * 24 });
-        }
-      }
-
-      const imgLayouts = [];
-      if (Array.isArray(item.images)) {
-        for (const im of item.images) {
-          const imgObj = loadedImgs.get(im.dataUrl);
-          if (!imgObj || !imgObj.naturalWidth || !imgObj.naturalHeight) continue;
-          const drawW = Math.min(INNER_W, imgObj.naturalWidth);
-          const drawH = Math.round((drawW / imgObj.naturalWidth) * imgObj.naturalHeight);
-          imgLayouts.push({ imgObj, drawW, drawH });
         }
       }
 
@@ -795,12 +804,9 @@
         if (idx > 0) h += 10;
         h += bl.height;
       });
-      for (const il of imgLayouts) {
-        h += 12 + il.drawH;
-      }
       h += CARD_PAD_Y;
 
-      return { item, replyLines, blockLayouts, imgLayouts, height: Math.ceil(h) };
+      return { item, replyLines, blockLayouts, height: Math.ceil(h) };
     });
 
     let totalH = 34 + titleLines.length * 31 + 12 + 28 + 20;
@@ -810,7 +816,7 @@
     let dpr = 2;
     if (totalH * dpr > 15500) dpr = 1.5;
     if (totalH * dpr > 15500) dpr = 1;
-    if (totalH > 16000) {
+    if (totalH > 16000 || W * dpr > 16000 || totalH * W * dpr * dpr > 48000000) {
       throw new Error(tr("errPngTooTall"));
     }
 
@@ -824,8 +830,13 @@
     ctx.fillRect(0, 0, W, totalH);
 
     let y = 34;
-    ctx.fillStyle = palette.ink;
-    ctx.font = `700 22px ${FONT_SANS}`;
+    if (header) {
+      drawRoundedRect(ctx, 16, 14, W - 32, titleLines.length * 31 + 70, 14);
+      ctx.fillStyle = color("heading");
+      ctx.fill();
+    }
+    ctx.fillStyle = titleColor;
+    ctx.font = `700 22px ${titleFont}`;
     ctx.textBaseline = "top";
     for (const line of titleLines) {
       ctx.fillText(line, PAD_X, y);
@@ -858,7 +869,7 @@
 
     ctx.font = `400 12px ${FONT_SANS}`;
     const metaW = ctx.measureText(metaLine).width;
-    ctx.fillStyle = palette.muted;
+    ctx.fillStyle = header ? color("heading-note") : palette.muted;
     ctx.fillText(metaLine, W - PAD_X - metaW, y + 6);
     y += 34;
 
@@ -871,8 +882,8 @@
     y += 18;
 
     for (const c of laidOutCards) {
-      const { item, replyLines, blockLayouts, imgLayouts, height } = c;
-      drawRoundedRect(ctx, PAD_X, y, CARD_W, height, 12);
+      const { item, replyLines, blockLayouts, height } = c;
+      drawRoundedRect(ctx, PAD_X, y, CARD_W, height, style === "ink" ? 1 : 12);
       ctx.fillStyle = item.role === "user" ? palette.userCard : palette.card;
       ctx.fill();
       ctx.strokeStyle = palette.border;
@@ -915,7 +926,7 @@
         cx += ctx.measureText(askTxt).width + 8;
       }
 
-      const clock = formatClock(item.timestamp);
+      const clock = timeLabel(item);
       if (clock) {
         ctx.font = `400 11.5px ${FONT_SANS}`;
         const clockW = ctx.measureText(clock).width;
@@ -948,7 +959,10 @@
 
       blockLayouts.forEach((bl, idx) => {
         if (idx > 0) cy += 10;
-        if (bl.type === "table") {
+        if (bl.type === "image") {
+          ctx.drawImage(bl.img, PAD_X + CARD_PAD_X, cy, bl.width, bl.height);
+          cy += bl.height;
+        } else if (bl.type === "table") {
           drawTableOnCanvas(ctx, bl.layout, PAD_X + CARD_PAD_X, cy, INNER_W, palette, FONT_SANS);
           cy += bl.height;
         } else {
@@ -961,20 +975,6 @@
         }
       });
 
-      for (const il of imgLayouts) {
-        cy += 12;
-        ctx.save();
-        drawRoundedRect(ctx, PAD_X + CARD_PAD_X, cy, il.drawW, il.drawH, 8);
-        ctx.clip();
-        ctx.drawImage(il.imgObj, PAD_X + CARD_PAD_X, cy, il.drawW, il.drawH);
-        ctx.restore();
-        drawRoundedRect(ctx, PAD_X + CARD_PAD_X, cy, il.drawW, il.drawH, 8);
-        ctx.strokeStyle = palette.border;
-        ctx.lineWidth = 1;
-        ctx.stroke();
-        cy += il.drawH;
-      }
-
       y += height + 16;
     }
 
@@ -982,7 +982,10 @@
     ctx.font = `400 12px ${FONT_SANS}`;
     const fw = ctx.measureText(footText).width;
     ctx.fillStyle = palette.muted;
-    ctx.fillText(footText, (W - fw) / 2, y + 6);
+    const logo = document.querySelector(".foot-icon");
+    const gap = logo?.naturalWidth ? 23 : 0;
+    if (gap) ctx.drawImage(logo, (W - fw - gap) / 2, y + 3, 17, 17);
+    ctx.fillText(footText, (W - fw + gap) / 2, y + 6);
 
     return new Promise((resolve, reject) => {
       canvas.toBlob((blob) => {
@@ -1059,6 +1062,7 @@
       if (!draft) return;
       draft.title = titleInput.value;
       draft.isDefaultTitle = false;
+      saveView();
       document.getElementById("sheetTitle").textContent = getResolvedDraftTitle();
     });
 
@@ -1076,6 +1080,7 @@
       btn.addEventListener("click", () => {
         cardTheme = btn.dataset.cardTheme;
         document.body.dataset.cardTheme = cardTheme;
+        saveView();
         document.querySelectorAll(".seg-btn[data-card-theme]").forEach((b) =>
           b.classList.toggle("active", b === btn)
         );
@@ -1095,6 +1100,12 @@
     try {
       if (chrome.storage && chrome.storage.onChanged) {
         chrome.storage.onChanged.addListener((changes, areaName) => {
+          if (areaName === "local" && changes[EXPORT_DRAFT_KEY] && !changes[EXPORT_DRAFT_KEY].newValue) {
+            draft = null;
+            titleInput.value = "";
+            document.getElementById("exportScope").textContent = "";
+            render();
+          }
           if (areaName === "local" && changes[LANG_KEY]) {
             applyLanguage(changes[LANG_KEY].newValue, false);
           }
@@ -1102,10 +1113,31 @@
       }
     } catch (_) {}
 
-    chrome.storage.local.get([EXPORT_DRAFT_KEY, LANG_KEY], (data) => {
+    chrome.storage.local.get([EXPORT_DRAFT_KEY, VIEW_KEY, LANG_KEY], (data) => {
       draft = data && data[EXPORT_DRAFT_KEY] ? data[EXPORT_DRAFT_KEY] : null;
       langPref = I18N.normalizePref(data && data[LANG_KEY]);
       currentLang = I18N.resolveLang(langPref);
+      if (!draftId && draft) {
+        // Keep a pre-0.6 preview readable until the owner explicitly clears it.
+        for (const item of draft.items) {
+          item.blocks = item.blocks?.length ? item.blocks : [{ type: "text", text: item.text }];
+          item.images?.forEach((im, index) => item.blocks.push({ type: "image", index }));
+        }
+      }
+      const v = data[VIEW_KEY];
+      if (draft && v) {
+        const byId = new Map(draft.items.map(i => [i.id, i]));
+        draft.items = v.order.map(id => byId.get(id)).filter(Boolean);
+        for (const item of draft.items) item.included = !v.omitted.includes(item.id);
+        if (v.customTitle != null) { draft.title = v.customTitle; draft.isDefaultTitle = false; }
+        activeFilter = v.activeFilter;
+        showReplies = v.showReplies;
+        compactMode = v.compactMode;
+        document.getElementById("toggleReplies").checked = showReplies;
+        document.getElementById("toggleCompact").checked = compactMode;
+        document.body.dataset.cardTheme = cardTheme = v.cardTheme;
+        document.querySelectorAll(".seg-btn[data-card-theme]").forEach(b => b.classList.toggle("active", b.dataset.cardTheme === cardTheme));
+      }
       if (draft) {
         titleInput.value = getResolvedDraftTitle();
       }

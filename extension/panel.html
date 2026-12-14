@@ -1,10 +1,11 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-style="nightfall">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AI Ping Pong</title>
   <link rel="icon" type="image/png" href="icons/icon-32.png">
+  <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="panel.css">
 </head>
 <body>
@@ -23,11 +24,13 @@
       </button>
 
       <div class="model-select-wrap">
-        <span class="model-dot" id="dotL"></span>
-        <select class="model-select" id="selectL" data-i18n-aria="selectLeftAria" aria-label="Left AI platform"></select>
-        <svg class="model-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <path d="M4.5 6.5L8 10l3.5-3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
+        <button type="button" class="model-select" id="selectL" aria-haspopup="listbox" aria-expanded="false" aria-controls="modelsL">
+          <img class="model-icon" alt=""><span></span>
+          <svg class="model-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M4.5 6.5L8 10l3.5-3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+        <div class="model-menu" id="modelsL" role="listbox" data-i18n-aria="selectLeftAria" aria-label="Left AI platform" hidden></div>
       </div>
 
       <div class="mini-tools">
@@ -47,21 +50,21 @@
     <div class="zone-center">
       <div class="seg-group" role="group" data-i18n-aria="sendToLeftAria" aria-label="Send to left">
         <button id="btnShareRL" class="action-btn dir-l" type="button" data-i18n-title="shareRLTitle" title="Insert right latest reply into left input">
-          <span class="arrow">←</span><span data-i18n="btnSingle">Last</span>
+          <span class="arrow"><svg viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.65" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 10H3m6-6-6 6 6 6"/></svg></span><span data-i18n="btnSingle">Last</span>
         </button>
         <button id="btnFullRL" class="action-btn dir-l" type="button" data-i18n-title="fullRLTitle" title="Insert right full transcript into left input">
-          <span class="arrow">←</span><span data-i18n="btnFull">Full</span>
+          <span class="arrow"><svg viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.65" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 10H3m6-6-6 6 6 6"/></svg></span><span data-i18n="btnFull">Full</span>
         </button>
       </div>
 
-      <span class="center-sep" aria-hidden="true"></span>
+      <span class="center-sep" aria-hidden="true"><img src="icons/icon.svg" alt=""></span>
 
       <div class="seg-group" role="group" data-i18n-aria="sendToRightAria" aria-label="Send to right">
         <button id="btnShareLR" class="action-btn dir-r" type="button" data-i18n-title="shareLRTitle" title="Insert left latest reply into right input">
-          <span data-i18n="btnSingle">Last</span><span class="arrow">→</span>
+          <span data-i18n="btnSingle">Last</span><span class="arrow"><svg viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.65" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10h14m-6-6 6 6-6 6"/></svg></span>
         </button>
         <button id="btnFullLR" class="action-btn dir-r" type="button" data-i18n-title="fullLRTitle" title="Insert left full transcript into right input">
-          <span data-i18n="btnFull">Full</span><span class="arrow">→</span>
+          <span data-i18n="btnFull">Full</span><span class="arrow"><svg viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.65" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10h14m-6-6 6 6-6 6"/></svg></span>
         </button>
       </div>
     </div>
@@ -75,11 +78,13 @@
       </button>
 
       <div class="model-select-wrap">
-        <span class="model-dot" id="dotR"></span>
-        <select class="model-select" id="selectR" data-i18n-aria="selectRightAria" aria-label="Right AI platform"></select>
-        <svg class="model-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <path d="M4.5 6.5L8 10l3.5-3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
+        <button type="button" class="model-select" id="selectR" aria-haspopup="listbox" aria-expanded="false" aria-controls="modelsR">
+          <img class="model-icon" alt=""><span></span>
+          <svg class="model-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M4.5 6.5L8 10l3.5-3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+        <div class="model-menu" id="modelsR" role="listbox" data-i18n-aria="selectRightAria" aria-label="Right AI platform" hidden></div>
       </div>
 
       <div class="mini-tools">
@@ -101,7 +106,7 @@
         <button type="button" class="zoom-btn zoom-lg" data-scale="1" data-i18n-title="zoomLgTitle" title="Large (100%)">A</button>
       </div>
 
-      <button id="btnExport" class="export-btn" type="button" data-i18n-title="btnExportTitle" title="Merge and export roundtable transcript">
+      <button data-i18n-aria="btnExport" id="btnExport" class="export-btn" type="button" data-i18n-title="btnExportTitle" title="Merge and export roundtable transcript">
         <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
           <path d="M8 2.2v7.6M5 5.2L8 2.2l3 3M3 10.5v2A1.5 1.5 0 0 0 4.5 14h7a1.5 1.5 0 0 0 1.5-1.5v-2" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
@@ -115,12 +120,16 @@
             <path d="M8 1.9v1.5M8 12.6v1.5M1.9 8h1.5M12.6 8h1.5M3.7 3.7l1.05 1.05M11.25 11.25l1.05 1.05M12.3 3.7l-1.05 1.05M4.75 11.25L3.7 12.3" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
           </svg>
         </button>
-        <div class="help-popover" id="settingsPopover" role="dialog" data-i18n-aria="popoverTitle" aria-label="Settings &amp; Help">
+        <div class="help-popover" id="settingsPopover" inert role="dialog" data-i18n-aria="popoverTitle" aria-label="Settings &amp; Help">
           <div class="help-head">
-            <b data-i18n="popoverTitle">Settings &amp; Help</b>
-            <span class="help-ver" id="extVersion">v0.5.0</span>
+            <div class="product-label"><img src="icons/icon.svg" alt=""><b data-i18n="appName">AI Ping Pong</b></div>
+            <span class="help-ver" id="extVersion">v0.7.1</span>
           </div>
 
+          <div class="setting-block">
+            <div class="setting-label" data-i18n="appearance"></div>
+            <div class="appearance" role="group" data-i18n-aria="appearance"></div>
+          </div>
           <div class="setting-block">
             <div class="setting-label" data-i18n="langLabel">Language</div>
             <div class="lang-seg" role="group" data-i18n-aria="langGroupAria" aria-label="Language">
@@ -131,11 +140,18 @@
             <div class="setting-hint" id="langHint"></div>
           </div>
 
+          <div class="extra-tools">
+            <div id="extra0"><span data-i18n="sideLeftCap"></span></div>
+            <div id="extra1"><span data-i18n="sideRightCap"></span></div>
+            <div id="extra2"><span data-i18n="zoomGroupAria"></span></div>
+          </div>
           <div class="help-tips">
             <div data-i18n-html="helpTip1"></div>
             <div data-i18n-html="helpTip2"></div>
             <div data-i18n-html="helpTip3"></div>
             <div data-i18n-html="helpTip4"></div>
+            <p data-i18n="privacyNote"></p>
+            <button id="clearLocal" type="button" class="export-btn" data-i18n="clearLocal"></button>
           </div>
         </div>
       </div>
@@ -147,15 +163,34 @@
       <div class="slot" id="slotL"></div>
     </section>
 
-    <div class="splitter" id="splitter" data-i18n-title="splitterTitle" title="Drag to resize panes; double-click to reset 50/50"></div>
+    <div class="divider">
+      <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" aria-controls="paneL paneR" tabindex="0" data-i18n-aria="splitterTitle" data-i18n-title="splitterTitle" title="Drag to resize panes; double-click to reset 50/50"></div>
+    </div>
 
     <section class="pane" id="paneR">
       <div class="slot" id="slotR"></div>
     </section>
   </main>
 
+  <template id="modelOption">
+    <button type="button" class="model-option" role="option" tabindex="-1">
+      <img class="model-icon" alt=""><span></span>
+      <svg class="model-check" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M3.5 8.2l3 3 6.3-6.4" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </button>
+  </template>
+  <dialog id="exportDialog">
+    <form method="dialog">
+      <h2 data-i18n="choosePanes"></h2>
+      <p data-i18n="sourceHint"></p>
+      <div class="sources"></div>
+      <div class="actions"><button value="cancel" data-i18n="cancel"></button><button value="ok" data-i18n="preview"></button></div>
+    </form>
+  </dialog>
   <div id="toast" role="status" aria-live="polite"></div>
   <script src="i18n.js"></script>
+  <script src="theme.js"></script>
   <script src="panel.js"></script>
 </body>
 </html>

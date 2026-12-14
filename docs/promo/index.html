@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AI Ping Pong</title>
+<style>*{box-sizing:border-box}body{background:#080d19;margin:0;font:15px "Segoe UI","Microsoft YaHei",sans-serif;color:white;display:grid;min-height:100svh;place-items:center}main{width:min(100vw,calc((100svh - 68px)*16/9));position:relative;max-width:1920px}body.embed{display:block;min-height:0;overflow:hidden}body.embed main{width:100%;max-width:none}body.embed #link{display:none}canvas{display:block;width:100%;aspect-ratio:16/9}nav{display:flex;gap:9px;align-items:center;padding:10px 12px;min-height:58px;background:#101725;flex-wrap:wrap}a,button{color:white;background:#202c40;padding:8px 14px;font:inherit;border:0;border-radius:8px;text-decoration:none;cursor:pointer}a{background:#87e6c8;color:#071c25;font-weight:bold}button[aria-pressed=true]{background:#cce8ff;color:#0c1a30}input{min-width:50px;flex:1;accent-color:#7ddbb7}span{font-variant-numeric:tabular-nums;font-size:13px}#cta{position:absolute;top:70%;left:31%;width:38%;height:11%;opacity:0}#sound{display:none} @media(max-width:680px){main{width:min(100vw,calc((100svh - 92px)*16/9))}body.embed main{width:100%}nav{gap:6px;padding:7px}a,button{font-size:13px;padding:7px 8px}input{order:-1;flex-basis:100%}} </style>
+</head><body><main><canvas id="film" width="1920" height="1080"></canvas>
+<a id="cta" hidden href="https://github.com/JohnWish1590/AI-Ping-Pong" target="_blank" rel="noopener">GitHub</a>
+<nav><button id="play">Play</button><input type="range" id="scrub" min="0" max="24" value="0" step=".01" aria-label="Seek"><span id="clock">0:00</span><button id="audioBtn">Sound</button><button id="zh">中文</button><button id="en">EN</button><a id="link" target="_blank" rel="noopener" href="https://github.com/JohnWish1590/AI-Ping-Pong">GitHub ↗</a></nav></main>
+<audio id="sound" src="rally.m4a"></audio>
+<script>
+const $=s=>document.getElementById(s),cv=$('film'),g=cv.getContext('2d',{alpha:false}),tau=Math.PI*2;
+const runtime=new URLSearchParams(location.search),preview=runtime.has('render');
+if(runtime.get('embed')==='1')document.body.classList.add('embed');
+let cn=(runtime.get('lang')||navigator.language).startsWith('zh'),t=0,playing=false,muted=true,start=0;
+const scenes={"zh": {"version": "0.7.1", "text": ["一小时开会选出最佳方案，怎么排？", "介绍方案 20 分钟，小组讨论 40 分钟。", "这份议程漏了什么？", "把讨论缩到 30 分钟，留 10 分钟给大家投票。", "按这个建议改一下。", "介绍方案 20 分钟，讨论 30 分钟，投票 10 分钟。", "一小时方案评选会"], "size": [1068, 480], "nightfall": {"label": "夜航", "selectL": [114.5, 27.0], "selectR": [872.5, 27.0], "btnShareLR": [589.5, 27.0], "btnShareRL": [410.5, 27.0], "btnExport": [985.0, 27.0], "paneL": [269.0, 262.5], "paneR": [799.0, 262.5], "trigger": [872.5, 27.0], "pick": [839.0, 128.5], "menu": {"x": 737, "y": 52, "width": 204, "height": 200}}, "porcelain": {"label": "轻瓷", "selectL": [168.5, 27.0], "selectR": [872.5, 27.0], "btnShareLR": [575.5, 27.0], "btnShareRL": [424.5, 27.0], "btnExport": [985.0, 27.0], "paneL": [269.0, 267.5], "paneR": [799.0, 267.5], "trigger": [168.5, 27.0], "pick": [202.0, 81.5], "menu": {"x": 100, "y": 52, "width": 204, "height": 200}}, "ink": {"label": "纸墨", "selectL": [114.5, 27.0], "selectR": [872.5, 27.0], "btnShareLR": [534.0, 314.0], "btnShareRL": [534.0, 176.0], "btnExport": [985.0, 27.0], "paneL": [246.5, 267.0], "paneR": [821.5, 267.0], "trigger": [872.5, 27.0], "pick": [839.0, 128.5], "menu": {"x": 737, "y": 52, "width": 204, "height": 200}}, "toastLR": "已把左侧 ChatGPT 填入右侧 Gemini 输入框，请检查后按回车发送", "draftLR": "请只针对以下这条最近的回答继续讨论，不要引入更早上下文：\n\n\n介绍方案 20 分钟，小组讨论 40 分钟。", "toastRL": "已把右侧 Gemini 填入左侧 ChatGPT 输入框，请检查后按回车发送", "draftRL": "请只针对以下这条最近的回答继续讨论，不要引入更早上下文：\n\n把讨论缩到 30 分钟，留 10 分钟给大家投票。", "download": [922.9, 26.5], "toolH": 54, "scroll": 730}, "en": {"version": "0.7.1", "text": ["Plan a one-hour meeting to pick a winner.", "20 minutes for pitches, 40 for discussion.", "What’s missing?", "Cut discussion to 30 minutes. Save 10 minutes for the vote.", "Revise the agenda.", "20 minutes to pitch, 30 to discuss, 10 to vote.", "One hour to pick a winner"], "size": [1068, 480], "nightfall": {"label": "Nightfall", "selectL": [114.5, 27.0], "selectR": [857.8, 27.0], "btnShareLR": [589.5, 27.0], "btnShareRL": [410.5, 27.0], "btnExport": [977.6, 27.0], "paneL": [269.0, 262.5], "paneR": [799.0, 262.5], "trigger": [857.8, 27.0], "pick": [824.3, 128.5], "menu": {"x": 722.28125, "y": 52, "width": 204, "height": 200}}, "porcelain": {"label": "Porcelain", "selectL": [168.5, 27.0], "selectR": [857.8, 27.0], "btnShareLR": [575.5, 27.0], "btnShareRL": [424.5, 27.0], "btnExport": [977.6, 27.0], "paneL": [269.0, 267.5], "paneR": [799.0, 267.5], "trigger": [168.5, 27.0], "pick": [202.0, 81.5], "menu": {"x": 100, "y": 52, "width": 204, "height": 200}}, "ink": {"label": "Ink & Paper", "selectL": [114.5, 27.0], "selectR": [857.8, 27.0], "btnShareLR": [534.0, 314.0], "btnShareRL": [534.0, 176.0], "btnExport": [977.6, 27.0], "paneL": [246.5, 267.0], "paneR": [821.5, 267.0], "trigger": [857.8, 27.0], "pick": [824.3, 128.5], "menu": {"x": 722.28125, "y": 52, "width": 204, "height": 200}}, "toastLR": "Inserted from left ChatGPT into right Gemini. Review and press Enter to send", "draftLR": "Please continue the discussion based only on the latest reply below, without pulling in earlier context:\n\n\n20 minutes for pitches, 40 for discussion.", "toastRL": "Inserted from right Gemini into left ChatGPT. Review and press Enter to send", "draftRL": "Please continue the discussion based only on the latest reply below, without pulling in earlier context:\n\nCut discussion to 30 minutes. Save 10 minutes for the vote.", "download": [909.5, 26.5], "toolH": 54, "scroll": 776}},images={};
+const meta=()=>scenes[cn?'zh':'en'];
+const still=(id)=>images[(cn?'zh-':'en-')+id];
+function badge(id,x,y,z){g.drawImage(images[id],x-z/2,y-z/2,z,z)}
+const L=(zh,en)=>cn?zh:en, clamp=x=>Math.min(1,Math.max(0,x)),smooth=x=>clamp(x)**2*(3-2*clamp(x)),ease=(s,d)=>smooth((t-s)/d),rise=(s,d)=>1-(1-clamp((t-s)/d))**4,lerp=(a,b,p)=>a+(b-a)*p;
+const navy='#101c33',mutedInk='#64748d',blue='#315ed9',green='#04795e',mint='#75f1cf',coral='#ff805d',ice='#b4cdff',white='#fff',line='#dfe6ef';
+function group(a,f,x=0,y=0){if(a<=0)return;g.save();g.globalAlpha*=clamp(a);g.translate(x,y);f();g.restore()}
+function box(x,y,w,h,r,b,stroke='',sw=1){if(w<=0||h<=0)return;g.beginPath();g.roundRect(x,y,w,h,Math.min(r,w/2,h/2));if(b){g.fillStyle=b;g.fill()}if(stroke){g.strokeStyle=stroke;g.lineWidth=sw;g.stroke()}}
+function dot(x,y,r,b){g.beginPath();g.arc(x,y,r,0,tau);g.fillStyle=b;g.fill()}
+function path(pts,c,w=2){g.strokeStyle=c;g.lineWidth=w;g.beginPath();pts.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.stroke()}
+function font(px,wt=600){g.font=wt+' '+px+'px '+(cn?'"Microsoft YaHei","Segoe UI"':'"Segoe UI","Microsoft YaHei"')+',sans-serif'}
+function txt(s,x,y,z=28,c=navy,w=600,a='left',max=1920){font(z,w);let width=g.measureText(s).width;if(width>max)font(z*max/width,w);g.fillStyle=c;g.textBaseline='middle';g.textAlign=a;g.fillText(s,x,y)}
+function icon(x,y,s){g.drawImage(images.icon,x,y,s,s)}
+function grad(x,y,w,h,c1,c2){let k=g.createLinearGradient(x,y,x+w,y+h);k.addColorStop(0,c1);k.addColorStop(1,c2);return k}
+function check(x,y,c,s=1){path([[x-8*s,y],[x-2*s,y+6*s],[x+10*s,y-7*s]],c,3*s)}
+function ball(x,y,r=25,color=coral){
+ group(1,()=>{g.shadowBlur=r*.6;g.shadowOffsetY=r*.29;g.shadowColor='#0d163544';let k=g.createRadialGradient(x-r*.37,y-r*.53,r*.07,x,y,r);k.addColorStop(0,'#fff6e3');k.addColorStop(.38,color);k.addColorStop(1,color===coral?'#e7402c':'#345bea');dot(x,y,r,k)})
+}
+function glow(x,y,r,c){let k=g.createRadialGradient(x,y,1,x,y,r);k.addColorStop(0,c);k.addColorStop(1,'#09132600');g.fillStyle=k;g.fillRect(x-r,y-r,r*2,r*2)}
+function backdrop(){g.fillStyle=grad(0,0,1920,1080,'#0a172e','#0b1020');g.fillRect(0,0,1920,1080);glow(35,860,930,'#14446492');glow(1670,150,930,'#223f8975');g.lineCap='round';g.lineJoin='round'}
+function mouse(x,y,down=0){group(1,()=>{g.translate(x,y);g.scale(1-.13*down,1-.13*down);g.beginPath();g.moveTo(0,0);g.lineTo(5,44);g.lineTo(16,32);g.lineTo(27,54);g.lineTo(36,49);g.lineTo(24,28);g.lineTo(41,26);g.closePath();g.shadowColor='#07162e55';g.shadowBlur=9;g.fillStyle='#0d182b';g.fill();g.strokeStyle='white';g.lineWidth=3.5;g.stroke()})}
+function pointer(arr){
+ let p=arr[0];for(let i=1;i<arr.length;i++){
+ let n=arr[i];if(t<n[0]){const u=ease(p[0],n[0]-p[0]);mouse(lerp(p[1],n[1],u),lerp(p[2],n[2],u)+Math.sin(u*Math.PI)*(n[3]||0),Math.max(...[2.72,4.36,5.5,8,8.94,10.28,11.5,13.5,14.55,15.85,17,20].map(v=>clamp(1-Math.abs(t-v)/.16))));return}p=n}
+ mouse(p[1],p[2])
+}
+function pulse(s,x,y,col='#4989fa'){let u=clamp((t-s)/.44);if(!u||u>=1)return;group((1-u)**1.4,()=>{g.beginPath();g.arc(x,y,17+63*u,0,tau);g.strokeStyle=col;g.lineWidth=6;g.stroke()})}
+function pill(x,y,w,h,txt1,b,c,z=24){box(x,y,w,h,h/2,b);txt(txt1,x+w/2,y+h*.48,z,c,650,'center',w-20)}
+function arc(s,d,from,to,h,color){
+ let u=clamp((t-s)/d);if(t<s||t>s+d+.07)return;
+ function loc(i){return [lerp(from[0],to[0],i),lerp(from[1],to[1],i)-4*h*i*(1-i)]}
+ for(let i=13;i>0;i--){let a=u-.016*i;if(a>=0)group((1-i/14)*.6,()=>dot(...loc(a),26-i*1.7,color))}
+ ball(...loc(u),27,color)
+}
+function intro(){
+ let u=.86+.14*rise(.03,.58);group(1-ease(1.85,.29),()=>{
+ group(u,()=>{icon(900,92,120);txt(L('一个 AI 的答案，','One AI has a plan.'),960,338,cn?103:106,white,700,'center',1640)},0,24*(1-u));
+ let b=.30+.70*rise(.26,.46);group(b,()=>txt(L('另一个能看出什么？','What did it miss?'),960,483,108,mint,700,'center',1670),0,40*(1-b))
+ let c=rise(.25,.72);group(c,()=>{box(229,722,370,120,60,'#112d38','#386859',2);badge('chatgpt',291,782,53);txt('ChatGPT',424,781,43,white,650,'center');box(1321,722,370,120,60,'#17294d','#405686',2);badge('gemini',1390,782,53);txt('Gemini',1524,781,43,white,650,'center');g.setLineDash([4,14]);path([[630,805],[1290,805]],'#6985b778',3);g.setLineDash([])});
+ if(t<.17)ball(625,780,27,coral);else if(t<.81)arc(.17,.64,[625,780],[1295,780],151,coral);else if(t<1.46)arc(.81,.65,[1295,780],[625,780],163,'#7cc4ff');else if(t<1.99)arc(1.46,.52,[625,780],[961,779],110,coral);
+ txt(L('AI 乒乓球','AI Ping Pong'),960,950,30,'#c5d1ef',700,'center')
+ }) }
+// The UI layers and all button coordinates come from capture.py, at 2x scale.
+const X=70,Y=205,S=5/3;
+const pt=p=>[X+S*p[0],Y+S*p[1]];
+const names=['nightfall','porcelain','ink'],tones=['#8ce8d0','#aac1ff','#ffc4a2'];
+function title(n){
+ const captions=[
+  [2,L('先让 ChatGPT 排一小时的议程','Start with a one-hour agenda.')],
+  [4.67,L('把最后一条回答交给 Gemini','Pass the reply to Gemini.')],
+  [6.55,L('补一句追问，确认后发送','Add a question. Hit send.')],
+  [8.35,L('这份议程漏了投票环节','Where’s the vote?')],
+  [10.65,L('把建议传回 ChatGPT','Pass the idea back.')],
+  [12.48,L('确认草稿，再发送','Review the draft. Then send.')],
+  [13.99,L('留出 10 分钟，大家一起投票','Now there’s time to vote.')],
+  [16.28,L('两边的对话，合成一份记录','Bring both sides together.')],
+  [17.68,L('导出长图或 PDF','Save it as a PNG or PDF.')]
+ ];
+ let i=captions.findLastIndex(a=>t>=a[0]);if(i<0)return;
+ let [at,cap]=captions[i],level=rise(at,.24)*(i===8?1:1-ease(captions[i+1][0]-.16,.16));
+ let theme=names[n],label=meta()[theme].label;
+ group(level,()=>txt(cap,960,122,cn?63:67,white,700,'center',1710),0,10*(1-level));
+ font(26,620);let w=g.measureText(label).width;
+ group(rise(2,.32),()=>{
+  path([[790-w/2,44],[912-w/2,44]],tones[n]+'50',2);
+  path([[1008+w/2,44],[1130+w/2,44]],tones[n]+'50',2);
+  txt(label,960,43,26,tones[n],620,'center')
+ })
+}
+function bubble(x,y,width,s){box(x,y,width,70,34,'#eef2f7');txt(s,x+width/2,y+35,31,navy,560,'center',width-48)}
+function speaker(x,y,id,name){badge(id,x+20,y,41);txt(name,x+55,y,32,navy,650)}
+function agenda(x,y){
+ const labels=[L('介绍方案','Present ideas'),L('小组讨论','Discuss'),L('投票表决','Vote')],cols=['#6298eb','#817ddd','#0aa787'];
+ let u=ease(14,.67),num=[20,40-Math.round(u*10),Math.round(u*10)],start=x;
+ for(let i=0;i<3;i++){
+  let q=rise([2.53,2.91,14.24][i],.51),w=num[i]/60*724;
+  group(q,()=>{dot(x+11,y+19+i*65,9,cols[i]);txt(labels[i],x+40,y+18+i*65,36,navy,580);txt(num[i]+L(' 分钟',' min'),x+724,y+19+i*65,35,i===2?green:navy,670,'right');
+  box(start,y+156+62*u,Math.max(1,w-6)*q,22,10,cols[i])},0,(1-q)*14);start+=w
+ }
+ group(rise(3.2,.3)*(1-ease(12.09,.13)+ease(13.51,.2)),()=>{txt(L('合计 60 分钟','60 minutes total'),x,y+216+64*u,28,mutedInk,550);
+ group(rise(14.7,.35),()=>{dot(x+476,y+216+64*u,16,'#cbf7e9');check(x+476,y+216+64*u,green,.8);txt(L('已留出投票时间','Vote included'),x+506,y+216+64*u,27,green,650)})})
+}
+function composer(x,isRight,active){
+ const k=isRight?'LR':'RL',data=meta(),answer=data.text[isRight?1:3],follow=data.text[isRight?2:4];
+ const y=active?733:837,w=752,h=active?234:116;
+ box(x,y,w,h,32,white,active?(isRight?'#5784eb':'#27a884'):'#dde4ee',active?3:2.5);
+ if(active){
+  const lead=data['draft'+k].split('\n')[0];
+  const lines=cn?[lead]:lead.replace(' without ', '\nwithout ').split('\n');
+  lines.forEach((l,i)=>txt(l,x+28,y+35+i*32,24,mutedInk,460,'left',w-54));
+  txt(answer,x+28,y+106,28,navy,560,'left',w-54);
+  const sub=follow.slice(0,Math.ceil(clamp((t-(isRight?6.62:12.4))/(isRight?.67:.57))*follow.length));
+  txt(sub,x+28,y+180,32,blue,650,'left',w-146);
+  font(32,650);let cx=x+32+g.measureText(sub).width;
+  path([[cx,y+163],[cx,y+196]],blue,3)
+ }else txt(isRight?L('问问 Gemini','Ask Gemini'):L('询问 ChatGPT','Ask ChatGPT'),x+32,y+57,29,'#788599',480);
+ const sx=x+w-57,sy=y+h-55,c=active?white:'#98a2b1';
+ dot(sx,sy,32,active?navy:'#e7eaf0');path([[sx,sy+13],[sx,sy-14]],c,4);path([[sx-13,sy-1],[sx,sy-14],[sx+13,sy-1]],c,4)
+}
+function chats(model){
+ const data=meta(),l=pt(model.paneL)[0],r=pt(model.paneR)[0],u=ease(13.56,.49);
+ bubble(l-341,349,703,data.text[0]);speaker(l-362,478,'chatgpt','ChatGPT');agenda(l-362,531);
+ group(rise(4.38,.27)*(1-ease(5.55,.46)),()=>{badge('gemini',r,503,100);txt(L('想和我聊点什么？','Where should we start?'),r,633,41,'#485774',570,'center',730)});
+ let sent=ease(8,.37);
+ group(sent,()=>{bubble(r-161,352,516,data.text[2]);speaker(r-359,484,'gemini','Gemini')},0,25*(1-sent));
+ let show=rise(8.51,.42);
+ group(show,()=>{txt(L('没给投票留时间。','No time to vote.'),r-360,572,47,blue,700,'left',703);
+ const d=rise(8.89,.45);group(d,()=>{txt(L('把讨论缩到 30 分钟，','Cut discussion to 30 minutes.'),r-360,651,37,navy,530,'left',720);
+ txt(L('留 10 分钟给大家投票。','Save 10 minutes for the vote.'),r-360,709,37,navy,530,'left',720)},0,16*(1-d))},0,(1-show)*14);
+ group(1-u,()=>{
+   composer(l-376,false,t>=12.22&&t<13.51)
+ });
+ group(rise(14.62,.26),()=>pill(l-370,879,740,71,L('修改后的议程   ·   20 + 30 + 10 = 60 分钟','Revised agenda    ·    20 + 30 + 10 = 60 min'),'#e0f6ee',green,28));
+ composer(r-376,true,t>=6.22&&t<8.03)
+}
+function dropdown(n,model){
+ const [a,b]=[[2.72,4.36],[8.94,10.28],[14.55,15.85]][n],k=ease(a,.16)*(1-ease(b,.12));
+ const trigger=pt(model.trigger),row=pt(model.pick);
+ if(k>0){
+  const img=still(names[n]+'-menu'),bar=51;
+  group(k,()=>{
+    g.drawImage(img,0,0,img.width,bar*2,X,Y,1780,bar*S);
+    g.save();g.beginPath();g.rect(X,Y+bar*S,1780,800-bar*S);g.clip();
+    g.drawImage(img,0,bar*2,img.width,img.height-bar*2,X,Y+bar*S-7*(1-k),1780,800-bar*S);g.restore()
+  })
+ }
+ pulse(a,...trigger,tones[n]);pulse(b,...row,n===1?blue:n===2?'#ab412a':mint)
+}
+function relay(n,model){
+ let l=pt(model.paneL)[0],r=pt(model.paneR)[0];
+ const left=pt(model.btnShareRL),right=pt(model.btnShareLR),ex=pt(model.btnExport);
+ const clickL=[l+319,912],clickR=[r+319,912],trigger=pt(model.trigger),pick=pt(model.pick);
+ if(n===0)arc(5.5,.74,[l+191,559],[r-117,764],220,coral);
+ if(n===1)arc(11.5,.74,[r-149,609],[l+100,766],209,'#7cc4ff');
+ for(const [s,p,c] of [[5.5,right,mint],[8,clickR,blue],[11.5,left,blue],[13.5,clickL,blue],[17,ex,'#fc9a6b']])pulse(s,...p,c);
+ const moves=[
+ [[2.05,1180,624],[2.63,...trigger,-41],[2.79,...trigger],[3.63,...pick,-15],[4.44,...pick],[5.25,...right,-57],[5.63,...right],[6.37,r+83,910,-58],[7.31,r+83,910],[7.9,...clickR,-39],[8.08,...clickR],[8.34,r+210,848]],
+ [[8.35,788,429],[8.87,...trigger,-46],[9.07,...trigger],[9.66,...pick],[10.34,...pick],[11.29,...left,-56],[11.6,...left],[12.33,l+59,911,-36],[12.94,l+59,911],[13.41,...clickL,-30],[13.56,...clickL],[13.99,l+279,798]],
+ [[13.99,1254,567],[14.46,...trigger,-41],[14.64,...trigger],[15.19,...pick,-28],[15.95,...pick],[16.89,...ex,-29],[17.15,...ex],[17.69,1629,329]]];
+ group(ease([2.14,8.35,13.99][n],.15),()=>pointer(moves[n]))
+}
+function layers(n,alpha){
+ if(!alpha)return;
+ const theme=names[n],model=meta()[theme];
+ group(alpha,()=>{
+   box(X,Y,1780,800,30,'#fff');g.clip();g.drawImage(still(theme),X,Y,1780,800);
+   chats(model);dropdown(n,model);relay(n,model)
+ })
+}
+function stage(){
+ const n=t<8.35?0:t<13.99?1:2;
+ title(n);
+ if(t>17.63){summary();return}
+ const a=rise(2,.52),b=ease(8.27,.19),c=ease(13.9,.19);
+ group(a*(1-ease(17.27,.36)),()=>{
+   if(b<1)layers(0,1);
+   if(b>0&&c<1)layers(1,b);
+   if(c>0)layers(2,c);
+ },0,35*(1-a))
+}
+function summary(){
+ const v=rise(17.64,.48),m=meta(),img=still('export'),end=still('saved'),btn=pt(m.download);
+ group(v,()=>{
+  box(X,Y,1780,800,30,'#fff');g.clip();
+  let d=ease(18.25,1.29),pos=Math.round(d*m.scroll),h=m.toolH;
+  g.drawImage(img,0,pos*2,img.width,960,X,Y,1780,800);
+  g.drawImage(img,0,0,img.width,2*h,X,Y,1780,h*S);
+  // The actual sticky inspector stays below the toolbar during the scroll.
+  const side=813,top=Math.max(72,133-pos),sx=X+side*S;
+  g.drawImage(end,side*2,144,(1068-side)*2,768,sx,Y+top*S,(1068-side)*S,384*S);
+  group(ease(20.03,.11),()=>g.drawImage(end,X,Y,1780,800));
+  pulse(20,...btn,'#c66541');
+  group(ease(18,.23),()=>pointer([[18,1298,688],[19.15,1405,574],[19.8,...btn,-49],[20.16,...btn],[20.52,1502,432]]))
+ },0,32*(1-v))
+}
+function endcard(){
+ let a=rise(21.12,.38);
+ group(a,()=>{
+ icon(850,106,220);
+ txt(L('AI 乒乓球','AI Ping Pong'),960,438,119,white,740,'center');
+ txt(L('让两个 AI 一起把答案想得更周全。','Two AIs. One better answer.'),960,595,61,mint,640,'center',1720);
+ const brands=['ChatGPT','Gemini',L('豆包','Doubao'),'DeepSeek'],keys=['chatgpt','gemini','doubao','deepseek'];
+ font(31,600);let widths=brands.map(name=>g.measureText(name).width+54),x=960-(widths.reduce((a,b)=>a+b,0)+3*51)/2;
+ brands.forEach((name,i)=>{badge(keys[i],x+18,690,38);txt(name,x+54,690,31,'#e2ebff',600);x+=widths[i]+51});
+ pill(638,775,644,108,L('在 GitHub 获取扩展    ↗','Get it on GitHub    ↗'),white,navy,43);
+ txt('github.com/JohnWish1590/AI-Ping-Pong',960,957,28,ice,520,'center')
+ },0,40*(1-a))
+}
+window.renderAt=sec=>{
+ t=Math.min(Math.max(0,sec),24);backdrop();if(t<2.15)intro();if(t>=2&&t<21.41)group(1-ease(21.02,.37),stage);if(t>=21.12)endcard();
+ $('cta').hidden=t<21.36;
+}
+function update(){
+ $('play').textContent=playing?L('暂停','Pause'):t>=23.99?L('重播','Replay'):L('播放','Play');
+ $('audioBtn').textContent=muted?L('开启声音','Sound on'):L('静音','Mute');
+ $('zh').setAttribute('aria-pressed',String(cn));$('en').setAttribute('aria-pressed',String(!cn));
+ if(document.documentElement.lang!==(cn?'zh-CN':'en'))document.title=L('AI 乒乓球','AI Ping Pong');$('scrub').setAttribute('aria-label',L('播放进度','Seek'));document.documentElement.lang=cn?'zh-CN':'en';$('scrub').value=t;
+ $('clock').textContent='0:'+String(Math.floor(t)).padStart(2,'0')+' / 0:24'
+}
+let raf=0;function tick(){if(!playing)return;window.renderAt((performance.now()-start)/1000);if(t>=24){playing=false;$('sound').pause()}update();if(playing)raf=requestAnimationFrame(tick)}
+function music(){const a=$('sound');if(!playing||muted){a.pause();return}a.currentTime=t;a.play().catch(()=>{muted=true;update()})}
+function play(){cancelAnimationFrame(raf);playing=!playing;if(t>=24)t=0;start=performance.now()-t*1000;music();update();if(playing)tick()}
+$('play').onclick=play;cv.onclick=play;
+$('scrub').oninput=()=>{window.renderAt(Number($('scrub').value));start=performance.now()-t*1000;music();update()};
+$('audioBtn').onclick=()=>{muted=!muted;music();update()};
+for(let i of ['en','zh'])$(i).onclick=()=>{cn=i==='zh';window.renderAt(t);update();if(window.parent!==window){try{window.parent.postMessage({type:'promo-lang',lang:cn?'zh':'en'},'*')}catch(_){}}};
+window.addEventListener('message',e=>{if(e.data&&e.data.type==='set-lang'&&(e.data.lang==='zh'||e.data.lang==='en')){const next=e.data.lang==='zh';if(next!==cn){cn=next;if(window.loaded){window.renderAt(t);update()}}}});
+if(runtime.get('embed')==='1'&&window.parent!==window){const sendH=()=>{try{const h=Math.ceil(document.querySelector('main').getBoundingClientRect().height);if(h>0)window.parent.postMessage({type:'promo-height',height:h},'*')}catch(_){}};new ResizeObserver(sendH).observe(document.querySelector('main'));window.addEventListener('load',sendH);setTimeout(sendH,120);}
+window.GIF_CONFIG={duration:24,width:1920,height:1080,fps:30};
+Promise.all(Object.entries({"chatgpt": "chatgpt.svg", "deepseek": "deepseek.svg", "doubao": "doubao.svg", "en-export": "en-export.png", "en-ink-menu": "en-ink-menu.png", "en-ink": "en-ink.png", "en-nightfall-menu": "en-nightfall-menu.png", "en-nightfall": "en-nightfall.png", "en-porcelain-menu": "en-porcelain-menu.png", "en-porcelain": "en-porcelain.png", "en-saved": "en-saved.png", "gemini": "gemini.svg", "icon": "icon.svg", "zh-export": "zh-export.png", "zh-ink-menu": "zh-ink-menu.png", "zh-ink": "zh-ink.png", "zh-nightfall-menu": "zh-nightfall-menu.png", "zh-nightfall": "zh-nightfall.png", "zh-porcelain-menu": "zh-porcelain-menu.png", "zh-porcelain": "zh-porcelain.png", "zh-saved": "zh-saved.png"}).map(async ([id,src])=>{
+ const img=new Image();img.src=src;await img.decode();images[id]=img;
+})).then(()=>{window.renderAt(.9);window.loaded=true;update();if(!preview){t=0;play()}});
+</script></body></html>

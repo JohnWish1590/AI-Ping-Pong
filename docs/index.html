@@ -1,0 +1,892 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Ping Pong</title>
+  <meta name="description" content="Use ChatGPT, Gemini, Doubao, and DeepSeek side by side in one tab, relay replies in a click, and export multi-AI roundtables.">
+  <link rel="icon" type="image/svg+xml" href="promo/icon.svg">
+  <style>
+    :root {
+      --font-sans: "Segoe UI", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-serif: Georgia, "Noto Serif SC", "Songti SC", serif;
+      --fs-h2: clamp(1.75rem, 3vw, 2.35rem);
+      --fs-body: 1rem;
+      --fs-sm: 0.875rem;
+      --night-bg: #081326;
+      --night-mid: #0d1d36;
+      --night-ink: #f3f7fd;
+      --night-muted: #a6bad1;
+      --mint: #7cecd0;
+      --mint-ink: #072620;
+      --gallery-bg: #f4f7fb;
+      --surface: #ffffff;
+      --ink: #132238;
+      --muted: #4b5d75;
+      --line: #d9e2ee;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      font-size: var(--fs-body);
+      line-height: 1.65;
+      color: var(--ink);
+      background: var(--night-bg);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    img { max-width: 100%; display: block; }
+    a { color: inherit; }
+    section[id] { scroll-margin-top: 72px; }
+
+    /* Single-line top navigation bleeding over hero */
+    .site-header {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 50;
+      transition: background-color 200ms var(--ease), border-color 200ms var(--ease), backdrop-filter 200ms var(--ease);
+      border-bottom: 1px solid transparent;
+    }
+    .site-header.scrolled {
+      background: rgba(8, 19, 38, 0.88);
+      backdrop-filter: blur(14px);
+      border-bottom-color: rgba(166, 186, 209, 0.16);
+    }
+    .nav-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 0 24px;
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--night-ink);
+      font-size: 1.125rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .brand img {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+    .nav-links a {
+      text-decoration: none;
+      font-size: var(--fs-sm);
+      font-weight: 500;
+      color: var(--night-muted);
+      transition: color 160ms var(--ease);
+      white-space: nowrap;
+    }
+    .nav-links a:hover { color: var(--night-ink); }
+
+    .lang-toggle {
+      display: inline-flex;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+      padding: 3px;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+    .lang-toggle button {
+      border: 0;
+      background: transparent;
+      color: var(--night-muted);
+      font-family: inherit;
+      font-size: var(--fs-sm);
+      font-weight: 600;
+      padding: 5px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background-color 160ms var(--ease), color 160ms var(--ease);
+    }
+    .lang-toggle button[aria-pressed="true"] {
+      background: var(--mint);
+      color: var(--mint-ink);
+    }
+    .lang-toggle button:hover:not([aria-pressed="true"]) {
+      color: var(--night-ink);
+    }
+
+    /* Hero + wide interactive animation stage */
+    .hero {
+      position: relative;
+      background:
+        radial-gradient(62% 52% at 15% 18%, rgba(25, 114, 132, 0.34), transparent 70%),
+        radial-gradient(54% 48% at 88% 12%, rgba(56, 98, 206, 0.3), transparent 72%),
+        linear-gradient(180deg, var(--night-bg) 0%, var(--night-mid) 72%, #0b1629 100%);
+      color: var(--night-ink);
+      padding: 88px 24px 60px;
+    }
+    .hero-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      text-align: center;
+    }
+    .hero h1 {
+      margin: 0 auto;
+      max-width: 22ch;
+      font-size: clamp(2.35rem, 5vw, 4.1rem);
+      line-height: 1.08;
+      letter-spacing: -0.03em;
+      font-weight: 750;
+      color: var(--night-ink);
+      text-wrap: balance;
+    }
+    .hero-sub {
+      margin: 16px auto 0;
+      max-width: 58ch;
+      font-size: var(--fs-body);
+      color: var(--night-muted);
+    }
+    .hero-cta-wrap {
+      margin-top: 22px;
+      display: flex;
+      justify-content: center;
+    }
+    .cta-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 13px 26px;
+      border-radius: 999px;
+      background: var(--mint);
+      color: var(--mint-ink);
+      font-size: var(--fs-body);
+      font-weight: 700;
+      text-decoration: none;
+      box-shadow: 0 12px 32px rgba(124, 236, 208, 0.22);
+      transition: transform 180ms var(--ease), box-shadow 180ms var(--ease), background-color 180ms var(--ease);
+    }
+    .cta-primary:hover {
+      transform: translateY(-2px);
+      background: #97f3dc;
+      box-shadow: 0 18px 40px rgba(124, 236, 208, 0.3);
+    }
+
+    .stage-shell {
+      margin: 32px auto 0;
+      max-width: 1000px;
+      border-radius: 20px;
+      overflow: hidden;
+      background: #080d19;
+      border: 1px solid rgba(180, 205, 255, 0.2);
+      box-shadow: 0 32px 84px rgba(2, 8, 22, 0.62);
+    }
+    .promo-frame {
+      display: block;
+      width: 100%;
+      height: 643px;
+      border: 0;
+      background: #080d19;
+    }
+
+    /* Section 2: Interactive 3-theme gallery */
+    .section-themes {
+      background: var(--gallery-bg);
+      color: var(--ink);
+      padding: 88px 24px;
+    }
+    .wrap {
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+    .section-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 24px;
+      flex-wrap: wrap;
+      margin-bottom: 32px;
+    }
+    h2 {
+      margin: 0;
+      font-size: var(--fs-h2);
+      line-height: 1.18;
+      letter-spacing: -0.025em;
+      font-weight: 750;
+      text-wrap: balance;
+    }
+    .section-desc {
+      margin: 10px 0 0;
+      max-width: 56ch;
+      color: var(--muted);
+    }
+
+    .theme-controls {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .segmented {
+      display: inline-flex;
+      background: #e6edf6;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 4px;
+      gap: 4px;
+    }
+    .segmented button {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: var(--fs-sm);
+      font-weight: 600;
+      padding: 8px 16px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background-color 160ms var(--ease), color 160ms var(--ease), box-shadow 160ms var(--ease);
+    }
+    .segmented button[aria-selected="true"] {
+      background: var(--surface);
+      color: var(--ink);
+      box-shadow: 0 2px 8px rgba(19, 34, 56, 0.08);
+    }
+
+    .theme-stage {
+      border-radius: 20px;
+      padding: 28px;
+      border: 1px solid var(--line);
+      transition: background-color 220ms var(--ease), border-color 220ms var(--ease);
+    }
+    .theme-stage[data-preview="nightfall"] {
+      background: #102033;
+      border-color: #243952;
+      color: #f0f6fc;
+    }
+    .theme-stage[data-preview="porcelain"] {
+      background: #e9eff8;
+      border-color: #cdd9ec;
+      color: #1c2a42;
+    }
+    .theme-stage[data-preview="ink"] {
+      background: #f5f1e8;
+      border-color: #d9d1c2;
+      color: #2a2824;
+    }
+    .theme-shot {
+      width: 100%;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 20px 48px rgba(8, 19, 38, 0.22);
+      background: #ffffff;
+    }
+    .theme-shot img {
+      width: 100%;
+      height: auto;
+    }
+    .theme-stage[data-shot="menu"] .theme-shot img {
+      aspect-ratio: 1068 / 315;
+      object-fit: cover;
+      object-position: top center;
+    }
+    .theme-caption {
+      margin-top: 22px;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+    .theme-caption h3 {
+      margin: 0;
+      font-size: var(--fs-body);
+      font-weight: 700;
+    }
+    .theme-stage[data-preview="ink"] .theme-caption h3 {
+      font-family: var(--font-serif);
+    }
+    .theme-caption p {
+      margin: 0;
+      max-width: 65ch;
+      font-size: var(--fs-body);
+      opacity: 0.86;
+    }
+
+    /* Section 3: Asymmetric editorial split with real Export Preview */
+    .section-workflow {
+      background: var(--surface);
+      color: var(--ink);
+      padding: 88px 24px;
+      border-top: 1px solid var(--line);
+    }
+    .split-editorial {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+      gap: 48px;
+      align-items: start;
+    }
+    .feature-list {
+      margin: 28px 0 0;
+      padding: 0;
+      list-style: none;
+    }
+    .feature-list li {
+      padding: 20px 0;
+      border-top: 1px solid var(--line);
+    }
+    .feature-list li:last-child {
+      border-bottom: 1px solid var(--line);
+    }
+    .feature-list h3 {
+      margin: 0 0 6px;
+      font-size: var(--fs-body);
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .feature-list p {
+      margin: 0;
+      color: var(--muted);
+      max-width: 54ch;
+    }
+    .providers-row {
+      margin-top: 26px;
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+    .provider-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: var(--fs-sm);
+      font-weight: 600;
+      color: var(--ink);
+    }
+    .provider-item img {
+      width: 22px;
+      height: 22px;
+    }
+    .export-showcase {
+      border-radius: 18px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      background: var(--gallery-bg);
+      box-shadow: 0 24px 56px rgba(19, 34, 56, 0.1);
+    }
+    .export-showcase img {
+      width: 100%;
+      height: auto;
+    }
+    .export-note {
+      padding: 16px 20px;
+      font-size: var(--fs-sm);
+      color: var(--muted);
+      border-top: 1px solid var(--line);
+      background: var(--surface);
+    }
+
+    /* Section 4: 4-step install + honest docs links */
+    .section-install {
+      background: var(--night-bg);
+      color: var(--night-ink);
+      padding: 88px 24px 64px;
+    }
+    .install-grid {
+      margin-top: 36px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 28px;
+      counter-reset: step;
+    }
+    .install-step {
+      padding-top: 20px;
+      border-top: 1px solid rgba(166, 186, 209, 0.24);
+    }
+    .step-num {
+      display: inline-block;
+      font-size: var(--fs-sm);
+      font-weight: 700;
+      color: var(--mint);
+      font-variant-numeric: tabular-nums;
+      margin-bottom: 10px;
+    }
+    .install-step h3 {
+      margin: 0 0 8px;
+      font-size: var(--fs-body);
+      font-weight: 700;
+      color: var(--night-ink);
+    }
+    .install-step p {
+      margin: 0;
+      color: var(--night-muted);
+    }
+    .install-step code {
+      font-family: inherit;
+      font-weight: 600;
+      color: var(--night-ink);
+    }
+    .install-actions {
+      margin-top: 40px;
+      padding-top: 28px;
+      border-top: 1px solid rgba(166, 186, 209, 0.16);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+    .doc-links {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      flex-wrap: wrap;
+      font-size: var(--fs-sm);
+      color: var(--night-muted);
+    }
+    .doc-links a {
+      text-decoration: none;
+      border-bottom: 1px solid rgba(166, 186, 209, 0.35);
+      padding-bottom: 2px;
+      transition: color 160ms var(--ease), border-color 160ms var(--ease);
+    }
+    .doc-links a:hover {
+      color: var(--mint);
+      border-color: var(--mint);
+    }
+
+    footer {
+      background: #060e1d;
+      color: var(--night-muted);
+      border-top: 1px solid rgba(166, 186, 209, 0.12);
+      padding: 28px 24px;
+      font-size: var(--fs-sm);
+    }
+    .foot-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .foot-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--night-ink);
+      font-weight: 600;
+    }
+    .foot-brand img {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+    }
+    .foot-links {
+      display: flex;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+    .foot-links a {
+      text-decoration: none;
+      transition: color 160ms var(--ease);
+    }
+    .foot-links a:hover { color: var(--night-ink); }
+
+    @media (max-width: 960px) {
+      .split-editorial { grid-template-columns: 1fr; }
+      .install-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 680px) {
+      .nav-inner { padding: 0 16px; }
+      .nav-links { display: none; }
+      .hero { padding: 92px 16px 48px; }
+      .stage-shell { margin-top: 28px; border-radius: 14px; }
+      .section-themes, .section-workflow, .section-install { padding: 60px 16px; }
+      .theme-stage { padding: 16px; }
+      .install-grid { grid-template-columns: 1fr; gap: 20px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header" id="siteHeader">
+    <div class="nav-inner">
+      <a class="brand" href="#top">
+        <img src="promo/icon.svg" alt="">
+        <span data-i18n="brand">AI Ping Pong</span>
+      </a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="#demo" data-i18n="navDemo">Animation</a>
+        <a href="#themes" data-i18n="navThemes">Workspaces</a>
+        <a href="#features" data-i18n="navFeatures">Export</a>
+        <a href="#install" data-i18n="navInstall">Install</a>
+        <a href="https://github.com/JohnWish1590/AI-Ping-Pong" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+      <div class="lang-toggle" role="group" aria-label="Language">
+        <button type="button" id="langEn" aria-pressed="true">EN</button>
+        <button type="button" id="langZh" aria-pressed="false">中文</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero" id="demo">
+      <div class="hero-inner">
+        <h1 data-i18n="heroTitle">Two AIs. One better answer.</h1>
+        <p class="hero-sub" data-i18n="heroSub">Put ChatGPT, Gemini, Doubao, and DeepSeek side by side in one tab, relay replies in a click, and export the roundtable.</p>
+        <div class="hero-cta-wrap">
+          <a class="cta-primary" href="https://github.com/JohnWish1590/AI-Ping-Pong/releases/download/v0.7.1/AI-Ping-Pong-0.7.1-extension.zip" data-i18n="heroCta">Download v0.7.1 Extension</a>
+        </div>
+        <div class="stage-shell">
+          <iframe
+            id="promoFrame"
+            class="promo-frame"
+            src="promo/index.html?embed=1"
+            title="AI Ping Pong interactive walkthrough"
+            allow="autoplay"
+            loading="eager"
+          ></iframe>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-themes" id="themes">
+      <div class="wrap">
+        <div class="section-head">
+          <div>
+            <h2 data-i18n="themesHeading">Three workspaces with matched platform menus</h2>
+            <p class="section-desc" data-i18n="themesSub">Switch styles anytime without reloading your AI tabs. Every custom dropdown supports icons, keyboard browsing, and reduced motion.</p>
+          </div>
+          <div class="theme-controls">
+            <div class="segmented" role="tablist" aria-label="Workspace styles">
+              <button type="button" role="tab" data-style="nightfall" aria-selected="true" data-i18n="styleNightfall">Nightfall</button>
+              <button type="button" role="tab" data-style="porcelain" aria-selected="false" data-i18n="stylePorcelain">Porcelain</button>
+              <button type="button" role="tab" data-style="ink" aria-selected="false" data-i18n="styleInk">Ink &amp; Paper</button>
+            </div>
+            <div class="segmented" role="tablist" aria-label="Screenshot state">
+              <button type="button" role="tab" data-shot="menu" aria-selected="true" data-i18n="shotMenu">Open menu</button>
+              <button type="button" role="tab" data-shot="bar" aria-selected="false" data-i18n="shotBar">Toolbar</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="theme-stage" id="themeStage" data-preview="nightfall">
+          <div class="theme-shot">
+            <img id="themeImg" src="promo/en-nightfall-menu.png" alt="Nightfall workspace with open platform menu">
+          </div>
+          <div class="theme-caption">
+            <h3 id="themeCaptionTitle">Nightfall</h3>
+            <p id="themeCaptionBody">Dark maritime toolbar over bright AI panes, mint active bar in the platform menu, and a left-hand export inspector.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-workflow" id="features">
+      <div class="wrap split-editorial">
+        <div>
+          <h2 data-i18n="workflowHeading">Draft-first relay and clean roundtable exports</h2>
+          <p class="section-desc" data-i18n="workflowSub">Every relay keeps you in control. Nothing sends automatically, and your browser stays the only place your sessions live.</p>
+          <ul class="feature-list">
+            <li>
+              <h3 data-i18n="feat1Title">Review before sending</h3>
+              <p data-i18n="feat1Body">Relay the latest reply or the full loaded transcript in either direction. Existing drafts stop the relay so your writing is never overwritten, and read-back checks catch mismatches.</p>
+            </li>
+            <li>
+              <h3 data-i18n="feat2Title">Bilingual interface and relay prompts</h3>
+              <p data-i18n="feat2Body">Defaults to English on non-Chinese browsers and Chinese on Chinese locales, with an Auto, Chinese, or English switch that updates UI, relay prompts, role prefixes, and exports together.</p>
+            </li>
+            <li>
+              <h3 data-i18n="feat3Title">Clean PNG and PDF roundtables</h3>
+              <p data-i18n="feat3Body">Fold duplicate forwards into concise reply badges while preserving your follow-up questions, bordered HTML tables, code indentation, and platform filtering.</p>
+            </li>
+            <li>
+              <h3 data-i18n="feat4Title">Direct browser sessions, zero API keys</h3>
+              <p data-i18n="feat4Body">Runs in Chrome or Edge using your normal website sign-in, with scoped subframe rules and a one-click local cleanup control in Settings.</p>
+            </li>
+          </ul>
+          <div class="providers-row" aria-label="Supported AI platforms">
+            <span class="provider-item"><img src="promo/chatgpt.svg" alt="">ChatGPT</span>
+            <span class="provider-item"><img src="promo/gemini.svg" alt="">Gemini</span>
+            <span class="provider-item"><img src="promo/doubao.svg" alt=""><span data-i18n="doubao">Doubao</span></span>
+            <span class="provider-item"><img src="promo/deepseek.svg" alt="">DeepSeek</span>
+          </div>
+        </div>
+
+        <div class="export-showcase">
+          <img id="exportImg" src="promo/en-export.png" alt="AI Ping Pong export preview with bordered tables and filter controls">
+          <div class="export-note" data-i18n="exportCaption">Export Preview in v0.7.1: filter by platform, keep or reorder cards, switch light or dark paper, and export 2x PNG or Print to PDF.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-install" id="install">
+      <div class="wrap">
+        <h2 data-i18n="installHeading">Install in Chrome or Edge</h2>
+        <p class="section-desc" style="color:var(--night-muted)" data-i18n="installSub">Requires Chromium 128 or later. No Node.js, Electron, or build step needed.</p>
+        <div class="install-grid">
+          <div class="install-step">
+            <span class="step-num">1</span>
+            <h3 data-i18n="step1Title">Download and unzip</h3>
+            <p data-i18n="step1Body">Download the v0.7.1 extension ZIP from GitHub Releases and extract it to a permanent folder.</p>
+          </div>
+          <div class="install-step">
+            <span class="step-num">2</span>
+            <h3 data-i18n="step2Title">Open extensions</h3>
+            <p data-i18n="step2Body">Visit <code>chrome://extensions/</code> in Chrome or <code>edge://extensions/</code> in Edge and turn on Developer mode.</p>
+          </div>
+          <div class="install-step">
+            <span class="step-num">3</span>
+            <h3 data-i18n="step3Title">Load unpacked</h3>
+            <p data-i18n="step3Body">Click Load unpacked and select the extracted folder that contains <code>manifest.json</code>.</p>
+          </div>
+          <div class="install-step">
+            <span class="step-num">4</span>
+            <h3 data-i18n="step4Title">Sign in and launch</h3>
+            <p data-i18n="step4Body">Sign in to your AI sites in regular tabs, then click the toolbar icon or press <code>Alt + Shift + P</code>.</p>
+          </div>
+        </div>
+
+        <div class="install-actions">
+          <a class="cta-primary" href="https://github.com/JohnWish1590/AI-Ping-Pong/releases/tag/v0.7.1" target="_blank" rel="noopener" data-i18n="installCta">Open v0.7.1 Release on GitHub</a>
+          <div class="doc-links">
+            <a id="readmeLink" href="https://github.com/JohnWish1590/AI-Ping-Pong/blob/main/README.md" target="_blank" rel="noopener" data-i18n="linkReadme">README</a>
+            <a href="https://github.com/JohnWish1590/AI-Ping-Pong/blob/main/CHANGELOG.md" target="_blank" rel="noopener" data-i18n="linkChangelog">Changelog</a>
+            <a href="https://github.com/JohnWish1590/AI-Ping-Pong/blob/main/KNOWN-ISSUES.md" target="_blank" rel="noopener" data-i18n="linkIssues">Known issues</a>
+            <a href="https://github.com/JohnWish1590/AI-Ping-Pong/blob/main/VALIDATION-0.7.1.md" target="_blank" rel="noopener" data-i18n="linkValidation">Validation record</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="foot-inner">
+      <div class="foot-brand">
+        <img src="promo/icon.svg" alt="">
+        <span data-i18n="footerBrand">AI Ping Pong v0.7.1</span>
+      </div>
+      <div class="foot-links">
+        <a href="promo/index.html" data-i18n="linkStandalone">Fullscreen animation</a>
+        <a href="https://github.com/JohnWish1590/AI-Ping-Pong/blob/main/LICENSE" target="_blank" rel="noopener" data-i18n="linkLicense">MIT License</a>
+        <a href="https://github.com/JohnWish1590/AI-Ping-Pong" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    const COPY = {
+      en: {
+        title: "AI Ping Pong",
+        brand: "AI Ping Pong",
+        navDemo: "Animation",
+        navThemes: "Workspaces",
+        navFeatures: "Export",
+        navInstall: "Install",
+        heroTitle: "Two AIs. One better answer.",
+        heroSub: "Put ChatGPT, Gemini, Doubao, and DeepSeek side by side in one tab, relay replies in a click, and export the roundtable.",
+        heroCta: "Download v0.7.1 Extension",
+        themesHeading: "Three workspaces with matched platform menus",
+        themesSub: "Switch styles anytime without reloading your AI tabs. Every custom dropdown supports icons, keyboard browsing, and reduced motion.",
+        styleNightfall: "Nightfall",
+        stylePorcelain: "Porcelain",
+        styleInk: "Ink & Paper",
+        shotMenu: "Open menu",
+        shotBar: "Toolbar",
+        nightfallDesc: "Dark maritime toolbar over bright AI panes, mint active bar in the platform menu, and a left-hand export inspector.",
+        porcelainDesc: "Clean light toolbar with centered relay actions, soft blue menu selection with a circular check, and right-hand export controls.",
+        inkDesc: "Warm paper palette placing relay arrows between the two panes, crimson seal checkmarks in the menu, and serif export headings.",
+        workflowHeading: "Draft-first relay and clean roundtable exports",
+        workflowSub: "Every relay keeps you in control. Nothing sends automatically, and your browser stays the only place your sessions live.",
+        feat1Title: "Review before sending",
+        feat1Body: "Relay the latest reply or the full loaded transcript in either direction. Existing drafts stop the relay so your writing is never overwritten, and read-back checks catch mismatches.",
+        feat2Title: "Bilingual interface and relay prompts",
+        feat2Body: "Defaults to English on non-Chinese browsers and Chinese on Chinese locales, with an Auto, Chinese, or English switch that updates UI, relay prompts, role prefixes, and exports together.",
+        feat3Title: "Clean PNG and PDF roundtables",
+        feat3Body: "Fold duplicate forwards into concise reply badges while preserving your follow-up questions, bordered HTML tables, code indentation, and platform filtering.",
+        feat4Title: "Direct browser sessions, zero API keys",
+        feat4Body: "Runs in Chrome or Edge using your normal website sign-in, with scoped subframe rules and a one-click local cleanup control in Settings.",
+        doubao: "Doubao",
+        exportCaption: "Export Preview in v0.7.1: filter by platform, keep or reorder cards, switch light or dark paper, and export 2x PNG or Print to PDF.",
+        installHeading: "Install in Chrome or Edge",
+        installSub: "Requires Chromium 128 or later. No Node.js, Electron, or build step needed.",
+        step1Title: "Download and unzip",
+        step1Body: "Download the v0.7.1 extension ZIP from GitHub Releases and extract it to a permanent folder.",
+        step2Title: "Open extensions",
+        step2Body: "Visit chrome://extensions/ in Chrome or edge://extensions/ in Edge and turn on Developer mode.",
+        step3Title: "Load unpacked",
+        step3Body: "Click Load unpacked and select the extracted folder that contains manifest.json.",
+        step4Title: "Sign in and launch",
+        step4Body: "Sign in to your AI sites in regular tabs, then click the toolbar icon or press Alt + Shift + P.",
+        installCta: "Open v0.7.1 Release on GitHub",
+        linkReadme: "README",
+        linkChangelog: "Changelog",
+        linkIssues: "Known issues",
+        linkValidation: "Validation record",
+        footerBrand: "AI Ping Pong v0.7.1",
+        linkStandalone: "Fullscreen animation",
+        linkLicense: "MIT License",
+        readmeUrl: "https://github.com/JohnWish1590/AI-Ping-Pong/blob/main/README.md"
+      },
+      zh: {
+        title: "AI 乒乓球",
+        brand: "AI 乒乓球",
+        navDemo: "动画演示",
+        navThemes: "三套风格",
+        navFeatures: "互传与导出",
+        navInstall: "安装方式",
+        heroTitle: "两个 AI，把答案想得更周全。",
+        heroSub: "在一个标签页并排打开 ChatGPT、Gemini、豆包与 DeepSeek，一键互传回答或完整对话，并导出圆桌实录。",
+        heroCta: "下载 v0.7.1 扩展包",
+        themesHeading: "三套界面风格，配齐定制平台菜单",
+        themesSub: "随时切换风格且不重载已打开的 AI 网页。三套菜单均带本地平台图标、键盘方向键浏览与减少动态效果适配。",
+        styleNightfall: "夜航",
+        stylePorcelain: "轻瓷",
+        styleInk: "纸墨",
+        shotMenu: "展开菜单",
+        shotBar: "顶栏视图",
+        nightfallDesc: "默认深蓝顶栏搭配白色网页，菜单以薄荷绿左侧指示条标出当前平台，导出预览控件位于文稿左侧。",
+        porcelainDesc: "清透浅色顶栏居中排列互传按钮，菜单采用浅蓝选中底色与圆形勾选，导出预览控件位于文稿右侧。",
+        inkDesc: "米白纸面把双向互传放在两栏中间，菜单以细分隔线和朱红印章标出当前项，导出预览采用衬线标题。",
+        workflowHeading: "先确认再发送，清晰导出圆桌实录",
+        workflowSub: "每次互传只填入草稿，绝不自动发送。直接使用日常浏览器登录状态，不依赖第三方后端。",
+        feat1Title: "草稿保护与回读校验",
+        feat1Body: "支持单条或完整对话四向互传。检测到目标输入框已有草稿会立刻停止，填入后自动回读校验正文，超长或重复转发先提示再处理。",
+        feat2Title: "全套中英双语同步切换",
+        feat2Body: "非中文浏览器默认英语，中文浏览器自动中文。在设置中切换跟随浏览器、中文或 EN，界面、互传引导语、角色标签与导出文案同步生效。",
+        feat3Title: "干净的 PNG 长图与 PDF 导出",
+        feat3Body: "自动把重复转发折叠成轻引用条并保留追问，完整还原带边框表格与代码缩进，支持按平台筛选、跳到最新发言与纸张明暗切换。",
+        feat4Title: "复用浏览器登录，免 API Key",
+        feat4Body: "直接在 Chrome 或 Edge 中使用官网网页版，规则仅限工作台子框架生效，并可在设置里一键清理本地记录。",
+        doubao: "豆包",
+        exportCaption: "v0.7.1 导出预览：按平台筛选发言、保留或调整顺序、切换浅色或深色纸张，一键复制或下载长图 PNG 与导出 PDF。",
+        installHeading: "一分钟安装到 Chrome 或 Edge",
+        installSub: "建议使用 Chromium 128 及以上版本，无需安装 Node.js 或构建环境。",
+        step1Title: "下载并解压",
+        step1Body: "从 GitHub Releases 下载 v0.7.1 扩展包 ZIP，解压到一个固定目录。",
+        step2Title: "打开扩展管理页",
+        step2Body: "在 Chrome 打开 chrome://extensions/（Edge 打开 edge://extensions/），开启右上角开发者模式。",
+        step3Title: "加载已解压扩展",
+        step3Body: "点击加载已解压的扩展程序，选择解压后包含 manifest.json 的文件夹。",
+        step4Title: "登录并打开工作台",
+        step4Body: "先在普通标签页登录所需 AI 网站，再点击工具栏图标或按 Alt + Shift + P 打开双栏工作台。",
+        installCta: "查看 GitHub v0.7.1 发布页",
+        linkReadme: "中文说明",
+        linkChangelog: "更新日志",
+        linkIssues: "已知问题",
+        linkValidation: "验证记录",
+        footerBrand: "AI 乒乓球 v0.7.1",
+        linkStandalone: "全屏观看动画",
+        linkLicense: "MIT 许可证",
+        readmeUrl: "https://github.com/JohnWish1590/AI-Ping-Pong/blob/main/README.zh-CN.md"
+      }
+    };
+
+    const params = new URLSearchParams(location.search);
+    let lang = (params.get("lang") || navigator.language || "en").toLowerCase().startsWith("zh") ? "zh" : "en";
+    let activeStyle = "nightfall";
+    let activeShot = "menu";
+
+    const promoFrame = document.getElementById("promoFrame");
+    const themeStage = document.getElementById("themeStage");
+    const themeImg = document.getElementById("themeImg");
+    const themeCaptionTitle = document.getElementById("themeCaptionTitle");
+    const themeCaptionBody = document.getElementById("themeCaptionBody");
+    const exportImg = document.getElementById("exportImg");
+    const header = document.getElementById("siteHeader");
+
+    function updateThemePreview() {
+      const c = COPY[lang];
+      const suffix = activeShot === "menu" ? "-menu.png" : ".png";
+      themeStage.dataset.preview = activeStyle;
+      themeStage.dataset.shot = activeShot;
+      themeImg.src = `promo/${lang}-${activeStyle}${suffix}`;
+      const titleKey = activeStyle === "nightfall" ? "styleNightfall" : activeStyle === "porcelain" ? "stylePorcelain" : "styleInk";
+      const descKey = activeStyle === "nightfall" ? "nightfallDesc" : activeStyle === "porcelain" ? "porcelainDesc" : "inkDesc";
+      themeCaptionTitle.textContent = c[titleKey];
+      themeCaptionBody.textContent = c[descKey];
+      themeImg.alt = `${c[titleKey]} (${activeShot === "menu" ? c.shotMenu : c.shotBar})`;
+    }
+
+    function applyLang(nextLang, syncPromo = true) {
+      lang = nextLang === "zh" ? "zh" : "en";
+      const c = COPY[lang];
+      document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+      document.title = c.title;
+      document.querySelectorAll("[data-i18n]").forEach((el) => {
+        const key = el.dataset.i18n;
+        if (c[key] !== undefined) el.textContent = c[key];
+      });
+      document.getElementById("langEn").setAttribute("aria-pressed", String(lang === "en"));
+      document.getElementById("langZh").setAttribute("aria-pressed", String(lang === "zh"));
+      document.getElementById("readmeLink").href = c.readmeUrl;
+      exportImg.src = `promo/${lang}-export.png`;
+      updateThemePreview();
+      if (syncPromo && promoFrame.contentWindow) {
+        try {
+          promoFrame.contentWindow.postMessage({ type: "set-lang", lang }, "*");
+        } catch (_) {}
+      }
+    }
+
+    document.getElementById("langEn").addEventListener("click", () => applyLang("en", true));
+    document.getElementById("langZh").addEventListener("click", () => applyLang("zh", true));
+
+    document.querySelectorAll("[data-style]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeStyle = btn.dataset.style;
+        document.querySelectorAll("[data-style]").forEach((b) => b.setAttribute("aria-selected", String(b === btn)));
+        updateThemePreview();
+      });
+    });
+
+    document.querySelectorAll("[data-shot]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeShot = btn.dataset.shot;
+        document.querySelectorAll("[data-shot]").forEach((b) => b.setAttribute("aria-selected", String(b === btn)));
+        updateThemePreview();
+      });
+    });
+
+    promoFrame.addEventListener("load", () => {
+      try {
+        promoFrame.contentWindow.postMessage({ type: "set-lang", lang }, "*");
+      } catch (_) {}
+    });
+
+    window.addEventListener("message", (e) => {
+      if (!e.data) return;
+      if (e.data.type === "promo-height" && Number.isFinite(e.data.height) && e.data.height > 120) {
+        promoFrame.style.height = e.data.height + "px";
+      } else if (e.data.type === "promo-lang" && (e.data.lang === "zh" || e.data.lang === "en") && e.data.lang !== lang) {
+        applyLang(e.data.lang, false);
+      }
+    });
+
+    const onScroll = () => header.classList.toggle("scrolled", window.scrollY > 18);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
+
+    applyLang(lang, false);
+  </script>
+</body>
+</html>
