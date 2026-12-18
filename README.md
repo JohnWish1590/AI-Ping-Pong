@@ -1,20 +1,20 @@
 ﻿# AI Ping Pong
 
-**English** | [简体中文](README.zh-CN.md) | [Live Showcase & Interactive Animation](https://johnwish1590.github.io/AI-Ping-Pong/) | [v0.7.1 Release](https://github.com/JohnWish1590/AI-Ping-Pong/releases/tag/v0.7.1)
+**English** | [简体中文](README.zh-CN.md) | [Live Showcase & Interactive Animation](https://johnwish1590.github.io/AI-Ping-Pong/) | [v0.7.3 Release](https://github.com/JohnWish1590/AI-Ping-Pong/releases/tag/v0.7.3)
 
 Use two AI web apps side by side inside a single Chrome / Edge tab, relay either the latest reply or the full loaded conversation into the other pane's input box with one click, and export multi-AI roundtable transcripts as PNG or PDF.
 
-[![AI Ping Pong v0.7.1 Interactive Showcase](docs/promo/en-nightfall-menu.png)](https://johnwish1590.github.io/AI-Ping-Pong/)
+[![AI Ping Pong Interactive Showcase](docs/promo/en-nightfall-menu.png)](https://johnwish1590.github.io/AI-Ping-Pong/)
 
 > **[Watch the 24s interactive bilingual animation & explore all three themes →](https://johnwish1590.github.io/AI-Ping-Pong/)** (also available as a [standalone fullscreen player](https://johnwish1590.github.io/AI-Ping-Pong/promo/)).
 
-## Recommended: Chrome / Edge Extension (v0.7.1)
+## Recommended: Chrome / Edge Extension (v0.7.3)
 
 The extension runs inside your regular Chrome / Edge browser profile and reuses your existing website sessions (user feedback confirmed Gemini sign-in works after signing into Gemini in a normal browser tab; availability still depends on account security checks, browser settings, network, and future website changes). No Node.js, Electron, API keys, or external backend required. Verified on Windows; macOS/Linux have not been regression-tested in this release.
 
 ### Installation
 
-Use Chromium 128 or later. Download **`AI-Ping-Pong-0.7.1-extension.zip`** from the [v0.7.1 GitHub Release](https://github.com/JohnWish1590/AI-Ping-Pong/releases/tag/v0.7.1), extract it to a permanent folder, and load the folder containing `manifest.json`. For a source checkout, follow the steps below. Save drafts and important exports before upgrading.
+Use Chromium 128 or later. Download **`AI-Ping-Pong-0.7.3-extension.zip`** from the [v0.7.3 GitHub Release](https://github.com/JohnWish1590/AI-Ping-Pong/releases/tag/v0.7.3), extract it to a permanent folder, and load the folder containing `manifest.json`. The ChatGPT history fix requires v0.7.3 or later. For a source checkout, follow the steps below. Save drafts and important exports before upgrading.
 
 1. Click **Code → Download ZIP** on this repository, extract it to a permanent folder, and locate the `extension` folder.
 2. Open `chrome://extensions/` in Chrome (or `edge://extensions/` in Edge).
@@ -24,7 +24,7 @@ Use Chromium 128 or later. Download **`AI-Ping-Pong-0.7.1-extension.zip`** from 
 
 Before first use, sign in to the AI websites you need in regular browser tabs, then reload the panes in the workspace. If `Alt + Shift + P` conflicts with another shortcut, adjust it in Chrome's extension shortcuts page. Historical `.exe` files under GitHub Releases belong to the legacy Electron desktop build and **do not include current extension features**.
 
-When updating: save any unsent drafts and exports first, update the files in your existing folder, click **Reload** on the extensions page, and refresh the split workspace tab (`v0.7.1` should appear in the Settings & Help popover). Refreshing the workspace clears cached background panes and the in-session relay log.
+Save any unsent drafts and exports first, update the files in your existing folder, click **Reload** on the extensions page, and refresh the split workspace tab (`v0.7.3` should appear in the Settings & Help popover). Refreshing the workspace clears cached background panes and the in-session relay log.
 
 ### Choose your workspace
 
@@ -53,6 +53,7 @@ The new paddle and speech bubble icon identifies **AI Ping Pong** in both langua
 - **Four-Way Equal Relay**:
   - `← Last` / `Last →`: Extracts only the latest AI reply from one side and inserts it into the other side's input box.
   - `← Full` / `Full →`: Extracts the currently loaded conversation transcript and inserts it into the other side's input box.
+  - To relay a ChatGPT conversation started in a regular tab, open it from the ChatGPT sidebar in the workspace. Once the text loads, use Last or Full without sending a new message.
   - **Draft-only (never auto-sends)**: You always review and press Enter manually. If the target input already contains text, insertion stops to prevent overwriting your draft.
 - **Workspace tools**:
   - Per-pane **sidebar toggle** buttons, **reload (`↻`)**, and **open in new tab (`↗`)**;
@@ -76,7 +77,7 @@ An empty or pending reply stops the relay. The extension reads back the draft an
 - Provider sessions, account restrictions and quotas still apply. The extension has no upload service or analytics. Remote images are requested from their hosts. A website can see and may save text in its composer before you send it.
 - [Session rules](extension/rules/frame-rules.json) apply only to extension-initiated subframes of listed HTTPS hosts in workspace tabs. They remove X-Frame-Options and, when frame-ancestors matches, the whole CSP header. This may relax other policies in that header. Report-only headers are left intact. Panes receive no extra clipboard or microphone delegation.
 - Preferences, up to 600 hashed time entries and up to five recent previews with their edits are stored locally. Drafts may include text and images. New previews over 24 hours old are pruned at startup, when opening the workspace or saving a draft. A legacy preview remains until cleared. Settings → Clear local discussions removes local previews, observation times and the relay cache, leaving provider histories and downloaded files intact.
-- Read [known issues](KNOWN-ISSUES.md), [changes](CHANGELOG.md), [release notes](RELEASE-NOTES-0.7.1.md) and [validation](VALIDATION-0.7.1.md). This update was tested with simulated sites in isolated Chromium. Real sign-in and live sending were not repeated.
+- Read [known issues](KNOWN-ISSUES.md), [changes](CHANGELOG.md), [release notes](RELEASE-NOTES-0.7.3.md) and [validation](VALIDATION-0.7.3.md). This update was tested with simulated sites in isolated Chromium. Real sign-in and live sending were not repeated.
 
 ## Legacy Desktop Build (Electron) & Offline Checks
 

@@ -464,7 +464,11 @@
 
       clearSlowTimer();
       if (version !== paneVersion) return showToast(tr("changedPane"), "warn");
-      if (extractRes.pending) return showToast(tr("waitReply"), "warn");
+      if (extractRes.pending) {
+        if (extractRes.missing === "user") return showToast(tr("noReplyAfterPrompt"), "warn");
+        if (extractRes.missing === "assistant") return showToast(tr("emptyReply"), "warn");
+        return showToast(tr("waitReply"), "warn");
+      }
       if (extractRes.trimmed && !confirm(tr("trimNotice"))) return;
       const text = full && extractRes.text ? prepareFull(extractRes, srcSide, srcId, lang) : extractRes.text;
       if (!text) {

@@ -95,12 +95,13 @@
   function readNodeText(el, platform) {
     if (!el) return "";
     const selector = {
-      chatgpt: '.markdown, [class*="MarkdownRoot-"]',
+      chatgpt: CHATGPT_BODY_SEL,
       gemini: "message-content, .markdown-main-panel, .model-response-text, .markdown",
       doubao: '[data-testid="message_text_content"]',
       deepseek: ".ds-markdown"
     }[platform];
-    const parts = selector ? keepOutermost(Array.from(el.querySelectorAll?.(selector) || [])).filter(isVisible) : [];
+    const visible = platform === "chatgpt" ? isChatGptVisible : isVisible;
+    const parts = selector ? keepOutermost(Array.from(el.querySelectorAll?.(selector) || [])).filter(visible) : [];
     const roots = parts.length ? parts : [el];
     return roots.map((node) => (node.innerText ?? node.textContent ?? node.shadowRoot?.textContent ?? "").trim())
       .filter(Boolean).join("\n\n");
@@ -253,6 +254,41 @@
 
   const CHATGPT_USER_SEL =
     '[data-message-author-role="user"], [data-turn="user"], [data-user-message-bubble]';
+  // Restored chats can put both speakers in one virtual row without author attributes.
+  const CHATGPT_PROMPT = '[class~="group/user-message"]';
+  const CHATGPT_ROW = `.thread-scroll-container [data-virtualized-turn]:has(${CHATGPT_PROMPT})`;
+  const CHATGPT_ROW_BODY = `${CHATGPT_ROW} [dir="auto"]:not(:is(${CHATGPT_PROMPT}, .turn-action-controls, button, pre, code) *)`;
+  const CHATGPT_REPLY_CONTROLS = `.turn-action-controls:not(${CHATGPT_PROMPT} *):has(button)`;
+  const CHATGPT_BODY_SEL = '.markdown, [class*="MarkdownRoot-"]';
+  const CHATGPT_EXCLUDED = 'aside, nav, [hidden], [inert], [aria-hidden="true"], [role="dialog"]';
+  const CHATGPT_ACTION_SEL = [
+    'button[data-testid="copy-turn-action-button"]', 'button[data-testid="good-response-turn-action-button"]',
+    'button[data-testid="bad-response-turn-action-button"]', 'button[aria-label="复制"]', 'button[aria-label="Copy" i]'
+  ].join(", ");
+
+  function isChatGptVisible(el) {
+    if (el.closest?.(CHATGPT_EXCLUDED)) return false;
+    if (!el.checkVisibility) return true;
+    if (el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) {
+      // Chromium also reports empty, zero-height placeholders as visible.
+      return el.getBoundingClientRect().height > 0 || Boolean(el.textContent?.trim());
+    }
+    // A display:contents wrapper has no box of its own, even when its children are visible.
+    return getComputedStyle(el).display === "contents" && isVisible(el);
+  }
+
+  // Some restored replies have a body and a turn toolbar but no author attribute.
+  // Only accept actions belonging to that same reply, never a code block or a previous turn.
+  function chatGptTurnForAction(button, roleSelector) {
+    if (button.closest(roleSelector + ", form, pre, code, " + CHATGPT_BODY_SEL) || !isChatGptVisible(button)) return null;
+    for (let turn = button.parentElement; turn && !turn.matches("main, body, [role=main]"); turn = turn.parentElement) {
+      if (Array.from(turn.querySelectorAll(roleSelector)).some(isChatGptVisible)) return null;
+      if (Array.from(turn.querySelectorAll(CHATGPT_BODY_SEL)).some(isChatGptVisible)) return turn;
+      if (turn.matches('article, section, [data-turn-id], [data-testid^="conversation-turn-"]')) break;
+    }
+    return null;
+  }
+
   const CHATGPT_BOILERPLATE_RE =
     /^(显示更多|收起|展开|Show more|Show less|复制|已复制|Copy|Copied|编辑|Edit|分享|Share|朗读|Read aloud|ChatGPT\s*(可能会出错|can make mistakes)[\s\S]*)$/i;
 
@@ -285,7 +321,7 @@
 
   function isChatGptSidebarOrChrome(el) {
     if (!el || !el.matches) return true;
-    if (el.matches("form, nav, header, footer, script, style, svg, button")) return true;
+    if (el.matches("form, nav, header, footer, script, style, svg, button") || el.closest(CHATGPT_EXCLUDED)) return true;
     if (el.querySelectorAll && el.querySelectorAll('a[href*="/c/"]').length >= 2) return true;
     return false;
   }
@@ -335,7 +371,7 @@
 
   function extractChatGptThreadByUserAnchors() {
     const userBubbles = keepOutermost(queryAllDeep(CHATGPT_USER_SEL)).filter(
-      (el) => isVisible(el) && !el.closest("form, nav")
+      (el) => isChatGptVisible(el) && !el.closest("form")
     );
     if (!userBubbles.length) return null;
 
@@ -404,8 +440,9 @@
   function collectRelay(platform, full, lang) {
     const items = collectRawMessageItemsSync(platform, !full);
     const last = items.at(-1);
-    if (isPageStreaming() || last?.role === "user" || (last && !last.text)) {
-      return { pending: true, text: "" };
+    if (isPageStreaming(platform, last)) return { pending: true, text: "" };
+    if (last?.role === "user" || (last && !last.text)) {
+      return { pending: true, missing: platform === "chatgpt" ? last.role : null, text: "" };
     }
     if (!last) return { text: "" };
     const zh = lang === "zh";
@@ -414,6 +451,8 @@
     let trimmed = false;
     for (let i = items.length - 1; i >= 0; i--) {
       const { role, text } = items[i];
+      // An image-only prompt still blocks a stale reply, but has no text to forward.
+      if (platform === "chatgpt" && role === "user" && !text) continue;
       const heading = !full ? "" : (role === "user" ? (zh ? "用户：" : "User:") : (zh ? "AI：" : "Assistant:")) + "\n";
       if (length + heading.length + text.length > 120000) {
         trimmed = true;
@@ -683,9 +722,20 @@
     return blocks.length ? blocks : cleanFallback ? [{ type: "text", text: cleanFallback }] : [];
   }
 
-  function isPageStreaming() {
-    const stopButtons = Array.from(document.querySelectorAll("button")).filter((btn) => {
+  function isPageStreaming(platform, last) {
+    if (platform === "chatgpt" && last?.el) {
+      const streaming = '[data-is-streaming="true"], [data-streaming="true"]';
+      if (last.el.closest(streaming) || Array.from(last.el.querySelectorAll?.(streaming) || []).some(isChatGptVisible)) return true;
+    }
+    return Array.from(document.querySelectorAll("button")).some((btn) => {
       if (!isVisible(btn) || btn.closest("nav, header")) return false;
+      if (platform === "chatgpt") {
+        if (btn.closest("pre, code") || !isChatGptVisible(btn)) return false;
+        if (/^(?:composer-)?stop-(?:button|generating)$/.test(btn.getAttribute("data-testid") || "")) return true;
+        return [btn.getAttribute("aria-label"), btn.getAttribute("title"), btn.innerText].some(
+          label => /^(停止生成|停止回答|停止响应|Stop generating|Stop streaming|Stop response)(?:\s|$)/i.test(label?.trim() || "")
+        );
+      }
       const meta = [
         btn.getAttribute("data-testid") || "",
         btn.getAttribute("aria-label") || "",
@@ -696,7 +746,6 @@
         meta
       );
     });
-    return stopButtons.length > 0;
   }
 
   /* ================= REAL-TIME MESSAGE TIMESTAMP TRACKER ================= */
@@ -714,8 +763,8 @@
       platform === "chatgpt"
         ? [
             {
-              u: CHATGPT_USER_SEL,
-              a: '[data-message-author-role="assistant"], [data-turn="assistant"]'
+              u: `${CHATGPT_USER_SEL}, ${CHATGPT_ROW} ${CHATGPT_PROMPT}:not(:has([data-user-message-bubble]))`,
+              a: `[data-message-author-role="assistant"], [data-turn="assistant"], ${CHATGPT_ROW_BODY}`
             },
             { u: '[data-message-author-role="user"]', a: '[data-message-author-role="assistant"]' },
             {
@@ -750,19 +799,34 @@
     for (let i = 0; i < sites.length; i++) {
       const s = sites[i];
       const selector = s.u + ", " + s.a;
-      const nodes = Array.from(document.querySelectorAll(selector));
+      const chatGptTurns = platform === "chatgpt" && i === 0;
+      const nodes = Array.from(document.querySelectorAll(chatGptTurns ? selector + ", " + CHATGPT_ACTION_SEL : selector));
       if (!nodes.length) continue;
       const collected = [];
       for (let j = nodes.length - 1; j >= 0; j--) {
-        const el = nodes[j];
+        let el = nodes[j];
+        if (chatGptTurns && el.matches("button")) {
+          if (el.closest(CHATGPT_ROW)) continue;
+          el = chatGptTurnForAction(el, selector);
+          if (!el || el === collected.at(-1)?.el) continue;
+        }
         if (el === afterNode) return collected.reverse();
         if (el.parentElement?.closest(selector) || el.closest?.('nav, form, [inert], [aria-hidden="true"]')) continue;
-        // Keep the newest empty reply, even if it has no layout box yet.
-        if (el.checkVisibility && !el.checkVisibility({ visibilityProperty: true }) && getComputedStyle(el).display !== "contents" &&
-            (el.textContent || "").trim()) continue;
+        // A hidden ChatGPT placeholder must not mask a finished reply. Keep visible empty turns pending.
+        if (platform === "chatgpt") {
+          if (!isChatGptVisible(el)) continue;
+        } else if (el.checkVisibility && !el.checkVisibility({ visibilityProperty: true }) &&
+                   getComputedStyle(el).display !== "contents" && (el.textContent || "").trim()) continue;
         const role = el.matches(s.u) ? "user" : "assistant";
         if (role === "assistant" && el.closest?.('user-query, [data-turn="user"], [data-message-author-role="user"]')) continue;
-        const text = readNodeText(el, platform);
+        if (chatGptTurns && role === "assistant" && el.matches(CHATGPT_ROW_BODY) && !el.matches('[data-message-author-role], [data-turn]')) {
+          // The prompt has its own toolbar. Reply actions can fade out between hovers.
+          const row = el.closest(CHATGPT_ROW);
+          const controls = row.querySelector(CHATGPT_REPLY_CONTROLS);
+          if (!controls || controls.closest(CHATGPT_EXCLUDED) || !controls.checkVisibility()) continue;
+        }
+        const picturePrompt = chatGptTurns && role === "user" && el.matches(CHATGPT_PROMPT) && !el.matches(CHATGPT_USER_SEL);
+        const text = picturePrompt ? "" : readNodeText(el, platform);
         collected.push({ role, text: platform === "chatgpt" ? cleanChatGptText(text) : text, el });
         if (lastOnly && role === "assistant") return collected.reverse();
       }
@@ -843,7 +907,7 @@
     const route = routeKey();
     const rawItems = collectRawMessageItemsSync(platform);
     const last = rawItems.at(-1);
-    const streaming = isPageStreaming() || last?.role === "user" || (last && !last.text);
+    const streaming = isPageStreaming(platform, last) || last?.role === "user" || (last && !last.text);
     const captured = lastChange;
     const recent = Date.now() - captured < 550;
     await scanPromise;

@@ -156,6 +156,105 @@ def send(btn='#btnShareLR'):
     page.wait_for_function('()=>!btnShareLR.disabled')
     return page.locator('#toast').inner_text()
 
+def test_chatgpt_virtual_turns():
+    # Restored chats can pair a prompt and a reply in one row with no role or markdown classes.
+    def turn(n, picture=False, ready=True):
+        prompt='<img alt="PRIVATE_IMAGE">' if picture else f'<div data-user-message-bubble="true"><div dir="auto">Q{n}</div></div>'
+        return f'''<div data-virtualized-turn=""><div class="group flex flex-col"><div>
+          <div class="group/user-message"><div class="group/user-message">{prompt}
+            <div class="turn-action-controls"><button aria-label="编辑消息">EDIT</button></div>
+          </div></div>
+          <div class="text-size-chat"><button>THINKING</button></div>
+          <div dir="auto"><div><div dir="auto"><p>A{n}</p><ol><li>END{n}</li></ol></div></div></div>
+        </div><div style="height:0"></div>
+        {toolbar if ready else ""}</div></div>'''
+    toolbar='<div class="turn-action-controls"><button aria-label="复制">COPY</button><button aria-label="朗读">READ</button></div>'
+    faded=toolbar.replace('<div ', '<div style="opacity:0" ')
+    conversation=turn(1).replace(toolbar,faded)+turn(2,picture=True)+turn(3)
+    for direct in ('RL','LR'):
+        sel(direct[0],'chatgpt')
+        sel(direct[1],'gemini')
+        source=frame(direct[0])
+        target=frame(direct[1]).locator('[role=textbox]')
+        def history(body):
+            source.evaluate("""s=>{
+              history.pushState({},'', '/c/restored-chat');
+              document.body.innerHTML='<main><div class="thread-scroll-container">'+s+'</div></main><form><div contenteditable="true" class="ProseMirror"></div></form>';
+            }""",body)
+        for lang_id in ('zh','en'):
+            lang(page,lang_id)
+            history(conversation if lang_id=='zh' else conversation.replace('复制','Copy').replace('朗读','Read aloud'))
+            for mode in ('Full','Share'):
+                target.fill('')
+                msg=send('#btn'+mode+direct)
+                text=target.inner_text().strip()
+                expected=['Q1','A1','END1','A2','END2','Q3','A3','END3'] if mode=='Full' else ['A3','END3']
+                assert [w for w in text.split() if w in ('Q1','A1','END1','A2','END2','Q3','A3','END3')]==expected,(direct,mode,msg,text)
+                assert not any(w in text for w in ('EDIT','THINKING','COPY','READ','PRIVATE_IMAGE')),text
+                if mode=='Full': assert text.count('用户：' if lang_id=='zh' else 'User:')==2,text
+        lang(page,'zh')
+        for extra in (turn(4,ready=False),turn(4,picture=True,ready=False),turn(4).replace(toolbar,'<div class="turn-action-controls"></div>'),
+                      turn(4)+'<button data-testid="stop-button">停止生成</button>'):
+            history(conversation+extra)
+            for mode in ('Full','Share'):
+                target.fill('')
+                msg=send('#btn'+mode+direct)
+                reason='请等生成结束' if 'stop-button' in extra else '未找到对应回答'
+                assert not target.inner_text().strip() and reason in msg,(direct,mode,msg)
+    page.reload()
+    page.wait_for_timeout(650)
+    print('PASS paired ChatGPT turns, nested bodies, picture-only prompts, both directions and pending replies')
+
+def test_chatgpt_history():
+    first='<section data-turn="user">Q1</section><section data-turn="assistant"><p class="markdown">A1</p></section>'
+    question='<section data-turn="user"><div data-user-message-bubble>Q2</div></section>'
+    actions='<button data-testid="copy-turn-action-button" aria-label="复制">Copy</button><button data-testid="good-response-turn-action-button">Like</button>'
+    reply='<article><div class="markdown">A2</div><div class="markdown">END2</div>'+actions+'</article>'
+    hidden='<div style="display:none"><div data-message-author-role="assistant"></div></div>'
+    blank='<div data-message-author-role="assistant"></div>'
+    for direct in ('RL','LR'):
+        sel(direct[0],'chatgpt')
+        sel(direct[1],'gemini')
+        source=frame(direct[0])
+        target=frame(direct[1]).locator('[role=textbox]')
+        def history(html):
+            source.evaluate("""s=>{
+                history.pushState({},'', '/c/history-test');
+                document.body.innerHTML='<main>'+s+'</main><form><textarea id="prompt-textarea"></textarea></form>';
+            }""",html)
+        def relay(mode):
+            target.fill('')
+            message=send('#btn'+mode+direct)
+            return target.inner_text().strip(),message
+        two_turns=first+question+reply
+        for body in (first+hidden,first+'<div data-turn="assistant" style="display:contents"></div>',
+                     first+'<aside><button aria-label="停止生成">Task</button></aside><button data-testid="voice-stop-button"></button>',
+                     two_turns,two_turns+blank,two_turns.replace('<article>', '<article dir="auto">'),
+                     two_turns.replace('<article>', '<article>'+blank),
+                     two_turns.replace('<article>', '<article>'+hidden),
+                     two_turns.replace('article','div').replace('class="markdown"','class="MarkdownRoot-abc"')):
+            history(body)
+            for mode in ('Full','Share'):
+                text,msg=relay(mode)
+                expected=['Q1','A1','Q2','A2','END2'] if question in body else ['Q1','A1']
+                if mode=='Share': expected=['A2','END2'] if question in body else ['A1']
+                assert [word for word in text.split() if word in ('Q1','A1','Q2','A2','END2','Copy','Like')]==expected,(direct,mode,msg,text)
+        for tail in (question,question+hidden,question+blank,question+'<article data-turn="assistant" style="height:20px"></article>',
+                     question+'<article><div class="markdown"><pre>code<button aria-label="Copy"></button></pre></div></article>',
+                     question+'<article aria-hidden="true"><p class="markdown">old branch</p>'+actions+'</article>',
+                     question+reply.replace('<article>', '<article data-is-streaming="true">'),
+                     question+reply+'<button data-testid="stop-button">停止生成</button>'):
+            history(first+tail)
+            for mode in ('Full','Share'):
+                text,msg=relay(mode)
+                if 'stop-button' in tail or 'data-is-streaming' in tail: reason='请等生成结束'
+                elif 'height:20px' in tail: reason='未读到正文'
+                else: reason='未找到对应回答'
+                assert not text and reason in msg,(direct,mode,msg,text)
+    page.reload()
+    page.wait_for_timeout(650)
+    print('PASS existing ChatGPT threads, mixed markup, hidden messages, unrelated controls and active generation in both directions')
+
 def test_protection():
     a,b=frame('L'),frame('R')
     r=b.locator('[role=textbox]')
@@ -256,6 +355,8 @@ def test_capture():
 
 test_pickers()
 test_controls()
+test_chatgpt_virtual_turns()
+test_chatgpt_history()
 test_protection()
 test_capture()
 import pymupdf as fitz

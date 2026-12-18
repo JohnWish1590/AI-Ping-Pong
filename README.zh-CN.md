@@ -1,20 +1,20 @@
 # AI Ping Pong｜AI 乒乓球
 
-[English](README.md) | **简体中文** | [在线展示页与互动动画](https://johnwish1590.github.io/AI-Ping-Pong/) | [v0.7.1 发布页](https://github.com/JohnWish1590/AI-Ping-Pong/releases/tag/v0.7.1)
+[English](README.md) | **简体中文** | [在线展示页与互动动画](https://johnwish1590.github.io/AI-Ping-Pong/) | [v0.7.3 发布页](https://github.com/JohnWish1590/AI-Ping-Pong/releases/tag/v0.7.3)
 
 在单个 Chrome / Edge 标签页中并排显示两个 AI 网页，一键把一侧的最后一条回答或完整对话填入另一侧的输入框，方便多模型交叉验证与连续讨论，并支持合并导出圆桌实录（长图 PNG / PDF）。
 
-[![AI 乒乓球 v0.7.1 互动展示](docs/promo/zh-nightfall-menu.png)](https://johnwish1590.github.io/AI-Ping-Pong/)
+[![AI 乒乓球互动展示](docs/promo/zh-nightfall-menu.png)](https://johnwish1590.github.io/AI-Ping-Pong/)
 
 > **[打开在线展示页观看 24 秒双语互动动画、切换体验三套主题 →](https://johnwish1590.github.io/AI-Ping-Pong/)**（也可直接打开 [全屏动画播放器](https://johnwish1590.github.io/AI-Ping-Pong/promo/)）。
 
-## 推荐使用：Chrome / Edge 浏览器扩展（v0.7.1）
+## 推荐使用：Chrome / Edge 浏览器扩展（v0.7.3）
 
 扩展使用你日常 Chrome / Edge 的网站会话。用户已反馈在普通网页登录后，面板可识别 Gemini 登录状态；不保证所有账号、浏览器设置、网络和未来网页版本均可用。无需 Node.js、Electron、API key 或自建后端。本次验证环境为 Windows，其他操作系统尚未回归验证。
 
 ### 安装步骤
 
-建议使用 Chromium 128 或更新版本。可直接从 [v0.7.1 GitHub Release](https://github.com/JohnWish1590/AI-Ping-Pong/releases/tag/v0.7.1) 下载独立扩展包 **`AI-Ping-Pong-0.7.1-extension.zip`**，解压至固定目录，选择直接包含 `manifest.json` 的文件夹。已经加载源码目录的用户可原地更新，不必再次安装。旧版 Windows 程序仅保留历史源码。
+建议使用 Chromium 128 或更新版本。可直接从 [v0.7.3 GitHub Release](https://github.com/JohnWish1590/AI-Ping-Pong/releases/tag/v0.7.3) 下载独立扩展包 **`AI-Ping-Pong-0.7.3-extension.zip`**，解压至固定目录，选择直接包含 `manifest.json` 的文件夹。ChatGPT 历史对话修复包含在 v0.7.3 中。已经加载源码目录的用户可原地更新，不必再次安装。旧版 Windows 程序仅保留历史源码。
 
 1. 在本仓库点击 **Code → Download ZIP**，解压到一个固定目录，找到 `extension` 文件夹。
 2. 在 Chrome 地址栏输入 `chrome://extensions/`（Edge 为 `edge://extensions/`）并回车。
@@ -24,7 +24,7 @@
 
 首次先在普通浏览器标签页分别登录所需网站，再回工作台刷新面板。快捷键冲突时可在扩展快捷键设置中调整。GitHub 历史 `.exe` 属于旧桌面版，**不包含 0.4.x 及以后 扩展功能**；当前源码版本不表示同版本二进制或商店包已发布。
 
-更新前保存未发送草稿及需要保留的导出文件。在原安装目录更新源码，去扩展管理页点「重新加载」，再刷新双栏页；设置浮层应显示 `v0.7.1`。保持原安装路径，避免不必要地卸载重装。刷新工作台会清空本次后台面板缓存和互传日志，具体历史对话需重新打开。
+更新前保存未发送草稿及需要保留的导出文件。在原安装目录更新源码，去扩展管理页点「重新加载」，再刷新双栏页。设置浮层应显示 `v0.7.3`。保持原安装路径，避免不必要地卸载重装。刷新工作台会清空本次后台面板缓存和互传日志，具体历史对话需重新打开。
 
 ### 选择界面风格
 
@@ -53,6 +53,7 @@
 - **四向等权互传**：
   - `单条 →` / `← 单条`（英文 `Last →` / `← Last`）：只提取来源侧最后一条 AI 回答，填入对面输入框。
   - `完整 →` / `← 完整`（英文 `Full →` / `← Full`）：提取来源侧当前已加载的完整对话，填入对面输入框。
+  - 在普通标签页聊过的 ChatGPT 对话，可以从工作台内的 ChatGPT 侧栏重新打开，等正文显示后直接点「单条」或「完整」，无需补发消息。
   - **只填入、不自动发送**：所有内容都需你确认后自行按 Enter 发送；若目标输入框已有草稿，程序会自动停止，避免覆盖。
 - **工作台工具**：
   - 窄窗口下，刷新、外开和缩放收进齿轮菜单。点击刷新时优先保留当前会话，检测到文字草稿就停止。外开优先打开当前会话，读取不到时打开官网。
@@ -77,7 +78,7 @@
 - AI 网站自行处理账号、地区、请求和额度。没有自建上传服务或统计服务。远程图片请求仍会访问相应网站。互传会将正文填入目标网页，网站可能自行保存输入草稿。
 - [嵌入规则](extension/rules/frame-rules.json)由扩展后台限定到工作台标签、扩展发起者及列明的 HTTPS 主机，仅用于子框架。仍会移除 X-Frame-Options，匹配 frame-ancestors 时会移除整条 CSP 响应头，可能连带降低其他限制。保留报告头。未向内嵌页额外委派麦克风和剪贴板。
 - 本地保存偏好、最多 600 项观察时间摘要、最近 5 份导出及编辑状态。预览含正文和图片。打开工作台、启动浏览器或保存预览时淘汰超过 24 小时的新版预览，存储空间不足会提示。旧版最后一份预览保留到主动清理。齿轮内「清理本地讨论记录」清除这些记录及转发缓存，不删除网站历史或下载文件。
-- 安装前后均请核对 [已知问题](KNOWN-ISSUES.md)、[更新日志](CHANGELOG.md)、[版本说明](RELEASE-NOTES-0.7.1.md) 和 [验证记录](VALIDATION-0.7.1.md)。本轮使用隔离浏览器和模拟网站，未重新登录或向真实平台发送消息。
+- 安装前后均请核对 [已知问题](KNOWN-ISSUES.md)、[更新日志](CHANGELOG.md)、[版本说明](RELEASE-NOTES-0.7.3.md) 和 [验证记录](VALIDATION-0.7.3.md)。本轮使用隔离浏览器和模拟网站，未重新登录或向真实平台发送消息。
 
 ## 历史桌面版说明（Electron）
 
